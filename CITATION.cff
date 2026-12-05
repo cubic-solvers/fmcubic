@@ -1,0 +1,56 @@
+cff-version: 1.2.0
+message: >-
+  If you use fmcubic, please cite the article that introduced the
+  Fernández Molina method (preferred-citation below).
+title: "fmcubic: reference implementation of the Fernández Molina series method for cubic equations"
+type: software
+authors:
+  - family-names: Fernández Molina
+    given-names: Ramón A.
+    affiliation: Universidad Politécnica Territorial de Mérida (UPTM), Venezuela
+  - family-names: Sigalotti
+    given-names: Leonardo Di G.
+    affiliation: Universidad Autónoma Metropolitana - Azcapotzalco (UAM-A), Mexico
+  - family-names: Rendón
+    given-names: Otto
+    affiliation: Universidad Autónoma Metropolitana - Azcapotzalco (UAM-A), Mexico
+  - family-names: Mejias
+    given-names: Antonio J.
+    affiliation: Universidad Politécnica Territorial de Mérida (UPTM), Venezuela
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/cubic-solvers/fmcubic"
+url: "https://pypi.org/project/fmcubic/"
+keywords:
+  - cubic equation
+  - polynomial roots
+  - power series
+  - Cardano's formula
+  - equation of state
+preferred-citation:
+  type: article
+  title: "A rapidly convergent method for solving third-order polynomials"
+  authors:
+    - family-names: Fernández Molina
+      given-names: Ramón A.
+      affiliation: Universidad Politécnica Territorial de Mérida (UPTM), Venezuela
+    - family-names: Sigalotti
+      given-names: Leonardo Di G.
+      affiliation: Universidad Autónoma Metropolitana - Azcapotzalco (UAM-A), Mexico
+    - family-names: Rendón
+      given-names: Otto
+      affiliation: Universidad Autónoma Metropolitana - Azcapotzalco (UAM-A), Mexico
+    - family-names: Mejias
+      given-names: Antonio J.
+      affiliation: Universidad Politécnica Territorial de Mérida (UPTM), Venezuela
+  journal: AIP Advances
+  publisher:
+    name: AIP Publishing
+  volume: 12
+  issue: 4
+  start: "045002"
+  year: 2022
+  month: 4
+  doi: 10.1063/5.0073851
+  url: "https://doi.org/10.1063/5.0073851"
+  license: CC-BY-4.0
