@@ -118,6 +118,16 @@ cancellation. If a series has not reached `tol` after `max_terms` terms
 (near |ratio| = 1), the truncated sum is polished with Newton-Raphson and
 `notes` says so.
 
+Two practical additions run around the branch tree, and `notes` says when
+the second one changed anything:
+
+* the coefficients are divided by A and rescaled by a power of 2, so
+  1e110 or 1e-150 coefficients behave like ones of order 1;
+* every root gets a final Newton polish (Aberth-Ehrlich, all roots at once)
+  on the original polynomial. It recovers the digits lost in
+  x₁ = y₁ − B/(3A) when the roots differ a lot in size: without it,
+  x³ + 1e10 x² + 1e20 x − 1e20 gave 0.9907 instead of 0.9999999999.
+
 ## Numerical honesty
 
 The `solve_cubic` docstring spells this out, and the Patel-Teja benchmark
@@ -188,29 +198,30 @@ each root with the value published in Table I:
 
 ```
   case quantity                        paper                  fmcubic  rel. diff
-  Z    4*Delta/q^2    -4.665761448845171e-15   -4.742301511832499e-15    1.6e-02
+  Z    4*Delta/q^2    -4.665761448845171e-15   -4.268071360649246e-15    8.5e-02
   Z    x1                 0.9999999715138052        0.999999971518809    5.0e-12
-  Z    x2              2.716768562318761e-08    2.716768572480449e-08    3.7e-09
-  Z    x3              8.765491017508983e-10    8.765490984722924e-10    3.7e-09
+  Z    x2              2.716768562318761e-08    2.716768557169842e-08    1.9e-09
+  Z    x3              8.765491017508983e-10    8.765491034121679e-10    1.9e-09
        branch                  series-B-Eq30
-  rho  4*Delta/q^2      -0.00729034632609947    -0.007290346326099525    7.5e-15
-  rho  x1              8.248886115354737e-10    8.248886122807189e-10    9.0e-10
-  rho  x2                0.03036285829525549      0.03036285829525497    1.7e-14
+  rho  4*Delta/q^2      -0.00729034632609947    -0.007290346326099271    2.7e-14
+  rho  x1              8.248886115354737e-10     8.24888612280705e-10    9.0e-10
+  rho  x2                0.03036285829525549      0.03036285829525548    3.4e-16
   rho  x3                 0.9410637546022087       0.9410637546022091    4.7e-16
        branch                  series-B-Eq30
   V    4*Delta/q^2    -4.665761448845184e-15   -4.884486077313512e-15    4.7e-02
   V    x1                  1212284889.271456        1212284889.271456    2.0e-16
-  V    x2                  32.93497569549508         32.9349761831975    1.5e-08
-  V    x3                  1.062627261021974        1.062626994826791    2.5e-07
+  V    x2                  32.93497569549508        32.93497595430519    7.9e-09
+  V    x3                  1.062627261021974        1.062627002211862    2.4e-07
        branch                  series-B-Eq30
 ```
 
-All roots match Table I. The physical root x3 is reproduced to within
-4e-9 (Z), 5e-16 (ρ) and 2.5e-7 (V) of the published value; for V the
-remaining difference is in the paper's last digits, since a 60-digit
-mpmath solve of the same coefficients gives 1.062627002211862, within
-7e-9 of fmcubic. The 4Δ/q² row differs because Δ keeps only ~2 digits in
-double for Z and V; the series result does not depend on them.
+All roots match Table I. The physical root x3 is within 2e-9 (Z),
+5e-16 (ρ) and 2.4e-7 (V) of the published value, and fmcubic agrees with a
+60-digit mpmath solve of the same coefficients for all three
+(Z = 8.765491034121679e-10, V = 1.062627002211862): the remaining
+differences are in the paper's last digits. The 4Δ/q² row differs because
+Δ keeps only ~2 digits in double for Z and V; the series result does not
+depend on them.
 
 ## Tests
 
@@ -221,8 +232,10 @@ python -m pytest -q
 
 Covers: triple root, p=0/q≠0, Δ=0, three real roots, complex conjugates,
 extreme coefficients, buffer zone, Patel-Teja Z/ρ/V against the paper,
-Vieta consistency, 2,000 random cubics checked against the polynomial, and
-the quartic solver (known roots, random quartics, `numpy.roots`).
+Vieta consistency, 2,000 random cubics checked against the polynomial,
+the quartic solver (known roots, random quartics, `numpy.roots`), and
+cubics and quartics checked root by root against a 60-digit mpmath
+reference (`tests/data/mpmath_reference.json`).
 
 ## What's faithful and what isn't (one-page summary)
 

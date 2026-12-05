@@ -2,7 +2,7 @@
 fmcubic — Fernández Molina cubic equation solver.
 
 Reference:
-  Fernández Molina, R. A., Sigalotti, L. Di G., Rendón, O., & Mejías, A. J.
+  Fernández Molina, R. A., Sigalotti, L. Di G., Rendón, O., & Mejias, A. J.
   (2022). "A rapidly convergent method for solving third-order polynomials."
   AIP Advances 12(4), 045002. https://doi.org/10.1063/5.0073851
 
@@ -38,4 +38,4 @@ __all__ = [
     "run_patel_teja_validation",
 ]
 
-__version__ = "0.2.1"
+__version__ = "0.2.2"

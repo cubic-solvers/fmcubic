@@ -21,7 +21,8 @@ c = -D/x₁. (B5, a Viète fallback for Δ<0, was removed in 0.1.1: the paper
 solves Δ<0 with the same real series.)
 
 Faithful to paper:  B1, B2, B3, B4, B7.
-Practical addition: B6 and a Newton polish when a series hits max_terms.
+Practical additions: B6, normalisation by A and a power of 2, and a final
+Newton polish of all roots on the original polynomial.
 """
 
 from __future__ import annotations
@@ -30,10 +31,12 @@ from dataclasses import dataclass, field
 from math import cbrt as _math_cbrt, sqrt, acos, cos, pi, isfinite, copysign, frexp, ldexp
 from typing import List, Literal, Optional, Tuple
 
+from ._polish import polish_roots
+
 # ---------------------------------------------------------------------------
 # Tolerances (mirror the TS demo so behaviour is comparable across stacks).
 # ---------------------------------------------------------------------------
-FM_TOL_P      = 1e-12
+FM_TOL_P      = 1e-14   # after normalisation (roots of size ~1), well above round-off
 FM_TOL_Q      = 1e-15
 FM_TOL_DELTA  = 1e-14   # kept for backwards compatibility (no longer used)
 FM_DELTA_REL_EPS = 8 * 2.220446049250313e-16  # |Δ| ≤ this · max(q²/4, |p|³/27) ⇒ Δ≈0
@@ -142,10 +145,13 @@ def depress(A: float, B: float, C: float, D: float) -> Tuple[float, float, float
     """
     if A == 0.0:
         raise ValueError("A must be non-zero (this is a cubic solver).")
-    p = (3 * A * C - B * B) / (3 * A * A)
-    q = (2 * B ** 3 - 9 * A * B * C + 27 * A * A * D) / (27 * A ** 3)
+    # From the monic coefficients: same values, but A³ is never formed, so
+    # 1e110·x³ … does not overflow.
+    b, c, d = B / A, C / A, D / A
+    p = c - b * b / 3.0
+    q = 2.0 * b * b * b / 27.0 - b * c / 3.0 + d
     delta = (q * q) / 4.0 + (p ** 3) / 27.0
-    shift = B / (3.0 * A)
+    shift = b / 3.0
     return p, q, delta, shift
 
 
@@ -218,8 +224,16 @@ def _solve_newton(
 def _quadratic_after(A: float, b: float, c: float, root1: float) -> List[Complex]:
     """[x1, x2, x3] where x2, x3 are the roots of A x² + b x + c (Eqs. 51-53)."""
     R = b * b - 4 * A * c
+    # A discriminant at round-off level is a double root: without this, a
+    # double root such as (3x+1)(x-1)² comes out as 1 ± 8e-9.
+    if abs(R) <= 64 * 2.220446049250313e-16 * max(b * b, abs(4 * A * c)):
+        R = 0.0
     out: List[Complex] = [Complex(root1, 0.0)]
-    if R >= 0:
+    if R == 0.0:
+        x23 = -b / (2 * A)
+        out.append(Complex(x23, 0.0))
+        out.append(Complex(x23, 0.0))
+    elif R > 0:
         sgn = 1.0 if b >= 0 else -1.0
         Gamma = -0.5 * (b + sgn * sqrt(R))
         if Gamma != 0.0:
@@ -312,16 +326,15 @@ def _series_root(
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
-def _root_scale(A: float, B: float, C: float, D: float) -> int:
+def _root_scale(b: float, c: float, d: float) -> int:
     """Exponent k such that 2**k is about the size of the roots.
 
-    Uses max(|B/A|, |C/A|^(1/2), |D/A|^(1/3)). Substituting x = 2**k · y is
-    exact in binary floating point, so the solver works on coefficients of
-    order 1 and its fixed thresholds (FM_TOL_P, FM_TOL_Q, FM_TOL_CURVE) act
-    relative to the polynomial's own scale.
+    Uses max(|b|, |c|^(1/2), |d|^(1/3)) of the monic cubic. Substituting
+    x = 2**k · y is exact in binary floating point, so the solver works on
+    coefficients of order 1 and its fixed thresholds (FM_TOL_P, FM_TOL_Q,
+    FM_TOL_CURVE) act relative to the polynomial's own scale.
     """
-    b, c, d = abs(B / A), abs(C / A), abs(D / A)
-    S = max(b, sqrt(c), _math_cbrt(d))
+    S = max(abs(b), sqrt(abs(c)), _math_cbrt(abs(d)))
     if S == 0.0 or not isfinite(S):
         return 0
     return frexp(S)[1]
@@ -334,10 +347,12 @@ def solve_cubic(
 ) -> SolveResult:
     """Solve Ax³ + Bx² + Cx + D = 0 with the Fernández Molina branch tree.
 
-    The polynomial is first rescaled by an exact power of two (x = 2**k · y)
-    so that tiny or huge coefficients are handled like ones of order 1; the
-    roots, trace and p, q, Δ are scaled back. For coefficients of order 1
-    (k = 0) nothing changes.
+    The coefficients are first divided by A and rescaled by an exact power
+    of two (x = 2**k · y), so tiny or huge coefficients (1e-150, 1e110) are
+    handled like ones of order 1; the roots, trace and p, q, Δ are scaled
+    back. Every root then gets a final Newton polish on the original
+    polynomial (practical addition, not in the paper), which recovers the
+    digits lost in x₁ = y₁ − B/(3A) when the roots differ a lot in size.
 
     Parameters
     ----------
@@ -354,12 +369,16 @@ def solve_cubic(
     """
     if A == 0.0:
         raise ValueError("A must be non-zero (this is a cubic solver).")
-    k = _root_scale(A, B, C, D)
-    if k == 0:
-        return _solve_cubic_core(A, B, C, D, tol, max_terms)
-    r = _solve_cubic_core(A, ldexp(B, -k), ldexp(C, -2 * k), ldexp(D, -3 * k),
-                          tol, max_terms)
-    r.roots = [Complex(ldexp(z.re, k), ldexp(z.im, k)) for z in r.roots]
+    b0, c0, d0 = B / A, C / A, D / A
+    k = _root_scale(b0, c0, d0)
+    b, c, d = ldexp(b0, -k), ldexp(c0, -2 * k), ldexp(d0, -3 * k)
+    r = _solve_cubic_core(1.0, b, c, d, tol, max_terms)
+    raw = [complex(z.re, z.im) for z in r.roots]
+    pol, steps = polish_roots((1.0, b, c, d), raw)
+    if any(x != y for x, y in zip(pol, raw)):
+        r.notes += (" Final Newton polish on the original polynomial "
+                    "(practical addition, not in the paper).")
+    r.roots = [Complex(ldexp(z.real, k), ldexp(z.imag, k)) for z in pol]
     r.convergence_trace = [ldexp(t, k) for t in r.convergence_trace]
     r.p, r.q, r.delta = ldexp(r.p, 2 * k), ldexp(r.q, 3 * k), ldexp(r.delta, 6 * k)
     return r
@@ -423,7 +442,11 @@ def _solve_cubic_core(
             branch="delta-zero",
             p=p, q=q, delta=delta, ratio=ratio,
             convergence_trace=[y1 - shift],
-            notes="Δ≈0 ⇒ y1 = -(4q)^(1/3), then Eqs. (48)-(53) (faithful to paper).",
+            notes=(
+                f"Δ is below the round-off of q²/4 (|4Δ/q²| = {dAbs / max(q * q / 4.0, 5e-324):.1e}), "
+                "so Eq. (30) reduces to its first term: y1 = -(4q)^(1/3), then "
+                "Eqs. (48)-(53) (faithful to paper)."
+            ),
         )
 
     # ------------------------------------------------------------------ B4
@@ -504,21 +527,31 @@ Stability = Literal["green", "yellow", "red"]
 
 
 def classify_stability(A: float, B: float, C: float, D: float) -> dict:
-    """Classify expected series convergence quality (mirrors TS demo)."""
-    _p, q, delta, _shift = depress(A, B, C, D)
-    if not isfinite(delta) or abs(delta) < 1e-18:
-        return {"level": "yellow", "ratio": float("nan"),
-                "reason": "Δ ≈ 0 (multiple roots / boundary)"}
+    """Classify expected series convergence quality (mirrors the web demo).
+
+    Uses the same normalisation as ``solve_cubic``, so the tests are relative.
+    """
+    b0, c0, d0 = B / A, C / A, D / A
+    k = _root_scale(b0, c0, d0)
+    p, q, delta, _shift = depress(1.0, ldexp(b0, -k), ldexp(c0, -2 * k), ldexp(d0, -3 * k))
+    if not all(isfinite(v) for v in (p, q, delta)):
+        return {"level": "red", "ratio": float("nan"), "reason": "Non-finite coefficients"}
+    if abs(p) < FM_TOL_P:
+        return {"level": "green", "ratio": float("nan"),
+                "reason": "Triple root: closed form" if abs(q) < FM_TOL_Q
+                else "p ≈ 0: closed form (Eq. 57)"}
+    delta_scale = max(q * q / 4.0, abs(p) ** 3 / 27.0)
+    if abs(delta) <= FM_DELTA_REL_EPS * delta_scale:
+        return {"level": "yellow", "ratio": float("inf"),
+                "reason": "Δ ≈ 0 relative to q²/4: a double root, or two roots "
+                          "very close together compared with the largest one"}
     r = abs((q * q) / (4 * delta))
-    if not isfinite(r):
-        return {"level": "red", "ratio": r, "reason": "Non-finite ratio"}
-    if abs(r - 1) < 0.05:
+    if abs(r - 1) < FM_BUFFER_DELTA:
         return {"level": "yellow", "ratio": r,
-                "reason": "Near convergence boundary |r|≈1"}
+                "reason": "Near convergence boundary |r|≈1: series seeds Newton"}
     if r < 0.7 or r > 1.5:
-        return {"level": "green", "ratio": r,
-                "reason": "Series converges quickly"}
-    return {"level": "yellow", "ratio": r, "reason": "Slow convergence zone"}
+        return {"level": "green", "ratio": r, "reason": "Series converges quickly"}
+    return {"level": "yellow", "ratio": r, "reason": "Slow convergence zone (more series terms)"}
 
 
 def vieta_residuals(A: float, B: float, C: float, D: float,

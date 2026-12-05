@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.2 (2026-12-05)
+
+Fixes from an independent audit, re-checked on 6,900 cubics and quartics
+against mpmath at 60 digits.
+
+### Fixed
+- A small root next to much larger ones could lose most of its digits,
+  because x₁ = y₁ − B/(3A) cancels (x³ + 1e10 x² + 1e20 x − 1e20 gave
+  0.9907 instead of 0.9999999999; one case even changed sign). Every root
+  now gets a final Newton polish (Aberth-Ehrlich, all roots at once) on
+  the original polynomial, kept only where it lowers |f(x)|. Ordinary
+  cubics also gain digits (3x³ − 9x² + 20x − 1 had only 10 correct).
+- Coefficients that are all huge or all tiny (1e110, 1e-150) raised
+  OverflowError or ZeroDivisionError: the cubic is now divided by A before
+  rescaling, and `depress` works on the monic coefficients.
+- Roots 1 and 1 ± 2⁻²⁰ were merged into a triple root: `FM_TOL_P` is now
+  1e-14 (it acts after normalisation).
+- A double root such as (3x+1)(x−1)² came out as 1 ± 8e-9: a round-off
+  level discriminant in the deflation is now treated as zero.
+- Quartics: a tiny complex pair (1e-20 ± 1e-20 i) came out as a real
+  double root (absolute threshold), and some quartics with roots from
+  1e-11 to 1e11 lost a root. Same polish and a relative threshold.
+- `classify_stability` uses relative tests (x³ − 8 is a closed form, not
+  a critical zone).
+
+### Changed
+- "Mejias" spelled as in the paper (no accent) in the package metadata.
+- Tests against a 60-digit mpmath reference (`tests/test_audit.py`).
+
 ## 0.2.1 (2026-12-05)
 
 ### Fixed
