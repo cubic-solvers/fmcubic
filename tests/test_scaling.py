@@ -33,3 +33,11 @@ def test_random_cubics_any_scale():
             f = ((co[0] * x + co[1]) * x + co[2]) * x + co[3]
             scale = sum(abs(a) * R ** (3 - i) for i, a in enumerate(co))
             assert abs(f) <= 1e-9 * scale
+
+
+def test_small_roots_next_to_a_huge_one():
+    # x³ + 1e6 x² + x − 1e-6; exact roots from mpmath (40 digits).
+    exact = [-999999.999999, -1.6180339887517892e-6, 6.180339887497893e-7]
+    got = sorted(z.re for z in solve_cubic(1, 1e6, 1, -1e-6).roots)
+    for g, w in zip(got, exact):
+        assert abs(g - w) <= 1e-12 * abs(w)

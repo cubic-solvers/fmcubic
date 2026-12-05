@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Small roots next to a much larger one (e.g. x³ + 1e6 x² + x − 1e-6) lost
+  about six digits: the deflated quadratic's coefficient B + A x₁ cancels.
+  Deflation now also tries Vieta's relations (x₂x₃ = −D/(A x₁),
+  x₂ + x₃ = (C/A − x₂x₃)/x₁) and keeps the candidate with the smallest
+  residual; those roots are now exact to double precision.
+
 ## 0.2.0 (2026-12-05)
 
 ### Added

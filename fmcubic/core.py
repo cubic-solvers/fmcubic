@@ -254,16 +254,22 @@ def _deflate_stable(
     cancellation in A x1² + B x1 + C that destroys the small physical roots
     of the Patel-Teja Z and V cases, but it breaks down when x1 is a tiny
     approximation of a zero root (D ≈ 0). Both forms are computed and the
-    one whose roots leave the smaller cubic residual is kept.
+    one whose roots leave the smaller cubic residual is kept. A third
+    candidate builds the quadratic from Vieta's relations, which keeps the
+    small roots accurate when x1 dominates (e.g. x³ + 1e6 x² + x − 1e-6).
     """
     b = B + A * root1
     c_syn = C + B * root1 + A * root1 * root1
     syn = _quadratic_after(A, b, c_syn, root1)
     if D is None or root1 == 0.0:
         return syn
-    div = _quadratic_after(A, b, -D / root1, root1)
+    P = -D / (A * root1)
+    div = _quadratic_after(A, b, A * P, root1)
+    # Vieta without the cancellation in B + A x1 (x1 much larger than x2, x3):
+    # x2 x3 = -D/(A x1),  x2 + x3 = (C/A - x2 x3)/x1.
+    vieta = _quadratic_after(A, -A * ((C / A - P) / root1), A * P, root1)
     err = lambda rs: max(_rel_residual(A, B, C, D, z) for z in rs[1:])
-    return div if err(div) <= err(syn) else syn
+    return min((div, vieta, syn), key=err)
 
 
 def _series_root(
