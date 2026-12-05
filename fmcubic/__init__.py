@@ -2,9 +2,9 @@
 fmcubic — Fernández Molina cubic equation solver.
 
 Reference:
-  Fernández Molina, J. M., et al. (2022).
-  "A series-based analytical solution to the cubic equation."
-  AIP Advances 12, 045002.
+  Fernández Molina, R. A., Sigalotti, L. Di G., Rendón, O., & Mejías, A. J.
+  (2022). "A rapidly convergent method for solving third-order polynomials."
+  AIP Advances 12(4), 045002. https://doi.org/10.1063/5.0073851
 
 Public API:
   solve_cubic(A, B, C, D, tol=1e-12, max_terms=200) -> SolveResult
