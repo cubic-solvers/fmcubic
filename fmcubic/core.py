@@ -151,7 +151,7 @@ def depress(A: float, B: float, C: float, D: float) -> Tuple[float, float, float
     b, c, d = B / A, C / A, D / A
     p = c - b * b / 3.0
     q = 2.0 * b * b * b / 27.0 - b * c / 3.0 + d
-    delta = (q * q) / 4.0 + (p ** 3) / 27.0
+    delta = (q * q) / 4.0 + (p * p * p) / 27.0
     shift = b / 3.0
     return p, q, delta, shift
 
@@ -162,7 +162,7 @@ def depress(A: float, B: float, C: float, D: float) -> Tuple[float, float, float
 def _solve_trig(A: float, B: float, C: float, D: float) -> List[Complex]:
     p, q, _delta, shift = depress(A, B, C, D)
     # When this is called we already know Δ<0 ⇒ p<0.
-    r = sqrt(-(p ** 3) / 27.0)
+    r = sqrt(-(p * p * p) / 27.0)
     arg = max(-1.0, min(1.0, -q / (2.0 * r)))
     phi = acos(arg)
     m = 2.0 * _safe_cbrt(r)
@@ -253,10 +253,21 @@ def _quadratic_after(A: float, b: float, c: float, root1: float) -> List[Complex
 
 def _rel_residual(A: float, B: float, C: float, D: float, z: Complex) -> float:
     x = complex(z.re, z.im)
-    f = ((A * x + B) * x + C) * x + D
     m = abs(x)
-    scale = abs(A) * m ** 3 + abs(B) * m * m + abs(C) * m + abs(D)
-    return abs(f) / scale if scale > 0 else abs(f)
+    if m > 1.0 and m == m and m != float("inf"):
+        # Divide through by m³ so a huge root does not overflow f or the
+        # scale (B m² alone can pass 1e308 when the roots span ~250 orders).
+        u = x / m
+        b, c, d = B / m, C / m / m, D / m / m / m
+        f = ((A * u + b) * u + c) * u + d
+        scale = abs(A) + abs(b) + abs(c) + abs(d)
+    else:
+        f = ((A * x + B) * x + C) * x + D
+        scale = abs(A) * m * m * m + abs(B) * m * m + abs(C) * m + abs(D)
+    res = abs(f) / scale if scale > 0 else abs(f)
+    # inf/inf (a candidate root whose cube overflows) must rank last, never
+    # as NaN: min() and < treat NaN as "not larger" and would keep it.
+    return res if res == res else float("inf")
 
 
 def _deflate_stable(
@@ -415,7 +426,7 @@ def _solve_cubic_core(
 ) -> SolveResult:
     p, q, delta, shift = depress(A, B, C, D)
     pAbs, qAbs, dAbs = abs(p), abs(q), abs(delta)
-    curve = p ** 3 + (27.0 * q * q) / 2.0
+    curve = p * p * p + (27.0 * q * q) / 2.0
 
     # Common diagnostics for every branch.
     ratio = float("nan")
@@ -458,7 +469,7 @@ def _solve_cubic_core(
 
     # ------------------------------------------------------------------ B3
     # Δ is "zero" when it is below the rounding noise of q²/4 + p³/27.
-    delta_scale = max(q * q / 4.0, pAbs ** 3 / 27.0)
+    delta_scale = max(q * q / 4.0, (pAbs * pAbs * pAbs) / 27.0)
     if dAbs <= FM_DELTA_REL_EPS * delta_scale:
         y1 = -_signed_cbrt(4.0 * q)
         roots = _deflate_stable(A, B, C, y1 - shift, D)
@@ -476,7 +487,7 @@ def _solve_cubic_core(
         )
 
     # ------------------------------------------------------------------ B4
-    curve_norm = abs(curve) / max(pAbs ** 3, 13.5 * qAbs * qAbs)
+    curve_norm = abs(curve) / max((pAbs * pAbs * pAbs), 13.5 * qAbs * qAbs)
     if curve_norm < FM_TOL_CURVE:
         qOver4 = q / 4.0
         c = _signed_cbrt(qOver4)
@@ -566,7 +577,7 @@ def classify_stability(A: float, B: float, C: float, D: float) -> dict:
         return {"level": "green", "ratio": float("nan"),
                 "reason": "Triple root: closed form" if abs(q) < FM_TOL_Q
                 else "p ≈ 0: closed form (Eq. 57)"}
-    delta_scale = max(q * q / 4.0, abs(p) ** 3 / 27.0)
+    delta_scale = max(q * q / 4.0, (abs(p) * abs(p) * abs(p)) / 27.0)
     if abs(delta) <= FM_DELTA_REL_EPS * delta_scale:
         return {"level": "yellow", "ratio": float("inf"),
                 "reason": "Δ ≈ 0 relative to q²/4: a double root, or two roots "

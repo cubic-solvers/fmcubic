@@ -87,7 +87,7 @@ def _quadratic_roots(p: float, q: float) -> List[complex]:
 def _split(b: float, c: float, d: float, e: float, L: float):
     """Quadratic factors (p1, q1), (p2, q2) for resolvent root L."""
     z6 = max(b * b - 4.0 * L, 0.0)
-    z7 = max((c - L) ** 2 - 4.0 * e, 0.0)
+    z7 = max((c - L) * (c - L) - 4.0 * e, 0.0)
     s, t = sqrt(z6), sqrt(z7)
     best = None
     for sigma in (1.0, -1.0):
@@ -148,11 +148,11 @@ def solve_quartic(
     best = None
     for L in cands:
         z6 = b * b - 4.0 * L
-        z7 = (c - L) ** 2 - 4.0 * e
+        z7 = (c - L) * (c - L) - 4.0 * e
         # Feasibility relative to each discriminant's own terms (no absolute
         # floor, so tiny coefficients are judged on their own scale).
         neg6 = max(0.0, -z6) / max(b * b, 4 * abs(L)) if z6 < 0 else 0.0
-        neg7 = max(0.0, -z7) / max((c - L) ** 2, 4 * abs(e)) if z7 < 0 else 0.0
+        neg7 = max(0.0, -z7) / max((c - L) * (c - L), 4 * abs(e)) if z7 < 0 else 0.0
         _, (p1, q1), (p2, q2) = _split(b, c, d, e, L)
         # Rebuild x⁴+bx³+cx²+dx+e from the factors and compare term by term.
         rebuilt = (

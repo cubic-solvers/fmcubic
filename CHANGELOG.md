@@ -6,6 +6,13 @@ Fixes from an independent audit, re-checked on 6,900 cubics and quartics
 against mpmath at 60 digits.
 
 ### Fixed
+- Coefficients spanning ~180 orders of magnitude (e.g. 1e56 next to
+  1e-126) raised OverflowError in the residual check; float powers are now
+  plain products and the residual is scaled by the root size. A deflation
+  candidate whose residual overflowed (NaN) could also be kept over a good
+  one, turning small roots into 0 when the roots span ~250 orders. Checked
+  on 4,000 random cubics with coefficients ±10^(−150…150): no exceptions
+  and every root within 1e-9 of a 500-digit mpmath reference.
 - A small root next to much larger ones could lose most of its digits,
   because x₁ = y₁ − B/(3A) cancels (x³ + 1e10 x² + 1e20 x − 1e20 gave
   0.9907 instead of 0.9999999999; one case even changed sign). Every root

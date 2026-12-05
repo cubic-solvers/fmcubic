@@ -126,3 +126,52 @@ def test_is_real_is_relative():
     from fmcubic import Complex
     assert not Complex(1e-20, 1e-20).is_real()
     assert Complex(1e10, 1e-3).is_real()
+
+
+# --- Coefficients spanning ~180-270 orders of magnitude (final audit pass) ---
+
+def _sorted_complex(r):
+    return sorted((complex(z.re, z.im) for z in r.roots), key=lambda w: (w.real, w.imag))
+
+
+def test_coefficients_spanning_180_orders_do_not_overflow():
+    # Used to raise OverflowError in _rel_residual (m ** 3). Roots ±2.0961...
+    # and a tiny one; reference: mpmath at 400 digits.
+    r = solve_cubic(-1.8301502051778216e56, -1.2963568338942202e-57,
+                    8.041362972669189e56, 2.1634920474155517e-126)
+    re = sorted(z.re for z in r.roots)
+    assert re[0] == pytest.approx(-2.0961456949343778, rel=1e-12)
+    assert re[2] == pytest.approx(2.0961456949343778, rel=1e-12)
+    assert abs(re[1]) < 1e-150
+
+
+def test_overflowing_candidate_root_is_not_chosen():
+    # A deflation candidate whose cube overflows gave NaN residual and was
+    # kept by min(); the small complex pair came out as 0.
+    r = solve_cubic(-4.819037324852009e-105, -9.775928287799386e+104,
+                    7.756259168840584e-126, -5.148898011002452e-10)
+    w = _sorted_complex(r)
+    assert w[0].real == pytest.approx(-2.0286060532016325e+209, rel=1e-12)
+    assert abs(w[1].imag) == pytest.approx(7.2573512177724637e-58, rel=1e-9)
+    assert abs(w[2].imag) == pytest.approx(7.2573512177724637e-58, rel=1e-9)
+
+
+def test_roots_spanning_250_orders():
+    # Roots -6.76e158, 4.76e90 and 8.05e-55: the residual must be scaled by
+    # the root size or B·x² overflows and every candidate ties at inf.
+    r = solve_cubic(-1.2719534988259024e-115, -8.599522678993361e+43,
+                    4.090746435926533e+134, -3.2945708767329303e+80)
+    re = sorted(z.re for z in r.roots)
+    assert all(z.im == 0 for z in r.roots)
+    assert re[0] == pytest.approx(-6.760878197930422e+158, rel=1e-12)
+    assert re[1] == pytest.approx(8.05371569305475e-55, rel=1e-9)
+    assert re[2] == pytest.approx(4.756945924358427e+90, rel=1e-12)
+
+
+def test_wide_random_family_never_raises():
+    import random
+    rng = random.Random(2026)
+    for _ in range(300):
+        co = [rng.choice((-1, 1)) * 10 ** rng.uniform(-150, 150) for _ in range(4)]
+        r = solve_cubic(*co)
+        assert len(r.roots) == 3

@@ -137,7 +137,7 @@ def solve_cardano(A: float, B: float, C: float, D: float) -> List[Complex]:
         u = _signed_cbrt(-q / 2)
         return [Complex(2 * u - shift), Complex(-u - shift), Complex(-u - shift)]
     # delta < 0 — trigonometric (Viète)
-    r = sqrt(-(p ** 3) / 27)
+    r = sqrt(-(p * p * p) / 27)
     arg = max(-1.0, min(1.0, -q / (2 * r)))
     phi = acos(arg)
     m = 2 * _cbrt(r)
