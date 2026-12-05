@@ -12,6 +12,15 @@
 - Tests for the quartic solver, including 3,000 random quartics checked
   against the polynomial and 1,000 compared with `numpy.roots`.
 
+### Fixed
+- Cubics with a zero (or nearly zero) root, such as x³ + x² − 10x, lost the
+  other two roots: the deflation used c = −D/x₁ even when x₁ ≈ 0. Both forms
+  of c are now tried and the one with the smaller residual is kept.
+- Very small or very large coefficients (e.g. x³ − 1e-30) were misread as a
+  triple root because some thresholds were absolute. `solve_cubic` now
+  rescales x by an exact power of two first, so results no longer depend on
+  the units; for coefficients of order 1 nothing changes.
+
 ## 0.1.1 (2026-12-05)
 
 ### Fixed

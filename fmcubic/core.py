@@ -27,7 +27,7 @@ Practical addition: B6 and a Newton polish when a series hits max_terms.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from math import cbrt as _math_cbrt, sqrt, acos, cos, pi, isfinite, copysign
+from math import cbrt as _math_cbrt, sqrt, acos, cos, pi, isfinite, copysign, frexp, ldexp
 from typing import List, Literal, Optional, Tuple
 
 # ---------------------------------------------------------------------------
@@ -215,31 +215,16 @@ def _solve_newton(
 # ---------------------------------------------------------------------------
 # Stabilized deflation — paper Eq. (51)-(53), used after the series finds x₁.
 # ---------------------------------------------------------------------------
-def _deflate_stable(
-    A: float, B: float, C: float, root1: float, D: Optional[float] = None,
-) -> List[Complex]:
-    """Remaining two roots after x1, via paper Eqs. (48)-(53).
-
-    The quadratic is A x² + b x + c with b = B + A x1 and, as noted below
-    Eq. (48), c = A x1² + B x1 + C = -D/x1. The -D/x1 form is used whenever
-    D is given and x1 ≠ 0: it avoids the cancellation in A x1² + B x1 + C
-    that destroys the small physical roots of the Patel-Teja Z and V cases.
-    """
-    b = B + A * root1
-    if D is not None and root1 != 0.0:
-        c = -D / root1
-    else:
-        c = C + B * root1 + A * root1 * root1
+def _quadratic_after(A: float, b: float, c: float, root1: float) -> List[Complex]:
+    """[x1, x2, x3] where x2, x3 are the roots of A x² + b x + c (Eqs. 51-53)."""
     R = b * b - 4 * A * c
     out: List[Complex] = [Complex(root1, 0.0)]
     if R >= 0:
         sgn = 1.0 if b >= 0 else -1.0
         Gamma = -0.5 * (b + sgn * sqrt(R))
         if Gamma != 0.0:
-            x2 = Gamma / A
-            x3 = c / Gamma
-            out.append(Complex(x2, 0.0))
-            out.append(Complex(x3, 0.0))
+            out.append(Complex(Gamma / A, 0.0))
+            out.append(Complex(c / Gamma, 0.0))
         else:
             x23 = -b / (2 * A)
             out.append(Complex(x23, 0.0))
@@ -249,6 +234,36 @@ def _deflate_stable(
         out.append(Complex(-b / (2 * A),  s / (2 * A)))
         out.append(Complex(-b / (2 * A), -s / (2 * A)))
     return out
+
+
+def _rel_residual(A: float, B: float, C: float, D: float, z: Complex) -> float:
+    x = complex(z.re, z.im)
+    f = ((A * x + B) * x + C) * x + D
+    m = abs(x)
+    scale = abs(A) * m ** 3 + abs(B) * m * m + abs(C) * m + abs(D)
+    return abs(f) / scale if scale > 0 else abs(f)
+
+
+def _deflate_stable(
+    A: float, B: float, C: float, root1: float, D: Optional[float] = None,
+) -> List[Complex]:
+    """Remaining two roots after x1, via paper Eqs. (48)-(53).
+
+    The quadratic is A x² + b x + c with b = B + A x1 and, as noted below
+    Eq. (48), c = A x1² + B x1 + C = -D/x1. The -D/x1 form avoids the
+    cancellation in A x1² + B x1 + C that destroys the small physical roots
+    of the Patel-Teja Z and V cases, but it breaks down when x1 is a tiny
+    approximation of a zero root (D ≈ 0). Both forms are computed and the
+    one whose roots leave the smaller cubic residual is kept.
+    """
+    b = B + A * root1
+    c_syn = C + B * root1 + A * root1 * root1
+    syn = _quadratic_after(A, b, c_syn, root1)
+    if D is None or root1 == 0.0:
+        return syn
+    div = _quadratic_after(A, b, -D / root1, root1)
+    err = lambda rs: max(_rel_residual(A, B, C, D, z) for z in rs[1:])
+    return div if err(div) <= err(syn) else syn
 
 
 def _series_root(
@@ -291,12 +306,32 @@ def _series_root(
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
+def _root_scale(A: float, B: float, C: float, D: float) -> int:
+    """Exponent k such that 2**k is about the size of the roots.
+
+    Uses max(|B/A|, |C/A|^(1/2), |D/A|^(1/3)). Substituting x = 2**k · y is
+    exact in binary floating point, so the solver works on coefficients of
+    order 1 and its fixed thresholds (FM_TOL_P, FM_TOL_Q, FM_TOL_CURVE) act
+    relative to the polynomial's own scale.
+    """
+    b, c, d = abs(B / A), abs(C / A), abs(D / A)
+    S = max(b, sqrt(c), _math_cbrt(d))
+    if S == 0.0 or not isfinite(S):
+        return 0
+    return frexp(S)[1]
+
+
 def solve_cubic(
     A: float, B: float, C: float, D: float,
     tol: float = 1e-12,
     max_terms: int = 200,
 ) -> SolveResult:
     """Solve Ax³ + Bx² + Cx + D = 0 with the Fernández Molina branch tree.
+
+    The polynomial is first rescaled by an exact power of two (x = 2**k · y)
+    so that tiny or huge coefficients are handled like ones of order 1; the
+    roots, trace and p, q, Δ are scaled back. For coefficients of order 1
+    (k = 0) nothing changes.
 
     Parameters
     ----------
@@ -313,7 +348,20 @@ def solve_cubic(
     """
     if A == 0.0:
         raise ValueError("A must be non-zero (this is a cubic solver).")
+    k = _root_scale(A, B, C, D)
+    if k == 0:
+        return _solve_cubic_core(A, B, C, D, tol, max_terms)
+    r = _solve_cubic_core(A, ldexp(B, -k), ldexp(C, -2 * k), ldexp(D, -3 * k),
+                          tol, max_terms)
+    r.roots = [Complex(ldexp(z.re, k), ldexp(z.im, k)) for z in r.roots]
+    r.convergence_trace = [ldexp(t, k) for t in r.convergence_trace]
+    r.p, r.q, r.delta = ldexp(r.p, 2 * k), ldexp(r.q, 3 * k), ldexp(r.delta, 6 * k)
+    return r
 
+
+def _solve_cubic_core(
+    A: float, B: float, C: float, D: float, tol: float, max_terms: int,
+) -> SolveResult:
     p, q, delta, shift = depress(A, B, C, D)
     pAbs, qAbs, dAbs = abs(p), abs(q), abs(delta)
     curve = p ** 3 + (27.0 * q * q) / 2.0
@@ -373,7 +421,7 @@ def solve_cubic(
         )
 
     # ------------------------------------------------------------------ B4
-    curve_norm = abs(curve) / max(1.0, pAbs ** 3, qAbs * qAbs)
+    curve_norm = abs(curve) / max(pAbs ** 3, 13.5 * qAbs * qAbs)
     if curve_norm < FM_TOL_CURVE:
         qOver4 = q / 4.0
         c = _signed_cbrt(qOver4)

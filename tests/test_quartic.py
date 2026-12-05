@@ -96,3 +96,25 @@ def test_against_numpy_roots():
         rs = [rng.uniform(-10, 10) for _ in range(4)]
         co = list(np.poly(rs))
         _match(_as_complex(solve_quartic(*co)), list(np.roots(co)), 1e-6)
+
+
+def test_tiny_coefficients_are_scale_invariant():
+    # x⁴ + 1e-12: all four roots have modulus 1e-3 (not zero).
+    for e in (1e-12, 1e-20, 1e20):
+        r = solve_quartic(1, 0, 0, 0, e)
+        for z in r.roots:
+            assert abs(abs(complex(z.re, z.im)) - e ** 0.25) <= 1e-9 * e ** 0.25
+
+
+def test_random_quartics_any_scale():
+    rng = random.Random(11)
+    for _ in range(2000):
+        s = 10 ** rng.uniform(-12, 12)
+        co = [rng.uniform(-1, 1) * s ** i for i in range(5)]
+        co[0] = co[0] or 1.0
+        roots = [complex(z.re, z.im) for z in solve_quartic(*co).roots]
+        R = max(abs(x) for x in roots) or 1.0
+        for x in roots:
+            f = (((co[0] * x + co[1]) * x + co[2]) * x + co[3]) * x + co[4]
+            scale = sum(abs(a) * R ** (4 - i) for i, a in enumerate(co))
+            assert abs(f) <= 1e-9 * scale

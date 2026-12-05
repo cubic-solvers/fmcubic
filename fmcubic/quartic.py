@@ -172,10 +172,24 @@ def solve_quartic(
     for L in cands:
         z6 = b * b - 4.0 * L
         z7 = (c - L) ** 2 - 4.0 * e
-        scale = max(1.0, b * b, abs(L), (c - L) ** 2, abs(e))
-        neg = max(0.0, -z6, -z7) / scale    # how far from a real split
-        err, f1, f2 = _split(b, c, d, e, L)
-        key = (neg > 1e-9, err / max(1.0, abs(d), abs(b * (c - L))))
+        # Feasibility relative to each discriminant's own terms (no absolute
+        # floor, so tiny coefficients are judged on their own scale).
+        neg6 = max(0.0, -z6) / max(b * b, 4 * abs(L)) if z6 < 0 else 0.0
+        neg7 = max(0.0, -z7) / max((c - L) ** 2, 4 * abs(e)) if z7 < 0 else 0.0
+        _, (p1, q1), (p2, q2) = _split(b, c, d, e, L)
+        # Rebuild x⁴+bx³+cx²+dx+e from the factors and compare term by term.
+        rebuilt = (
+            (p1 + p2, b, abs(p1) + abs(p2)),
+            (q1 + q2 + p1 * p2, c, abs(q1) + abs(q2) + abs(p1 * p2)),
+            (p1 * q2 + p2 * q1, d, abs(p1 * q2) + abs(p2 * q1)),
+            (q1 * q2, e, abs(q1 * q2)),
+        )
+        err = max(
+            abs(got - want) / m if (m := max(abs(want), mag)) > 0 else 0.0
+            for got, want, mag in rebuilt
+        )
+        f1, f2 = (p1, q1), (p2, q2)
+        key = (max(neg6, neg7) > 1e-9, err)
         if best is None or key < best[0]:
             best = (key, L, f1, f2)
     _, L, (p1, q1), (p2, q2) = best
