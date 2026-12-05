@@ -17,7 +17,7 @@ authors:
   - family-names: Mejias
     given-names: Antonio J.
     affiliation: Universidad Politécnica Territorial de Mérida (UPTM), Venezuela
-version: 0.2.0
+version: 0.2.1
 doi: 10.5281/zenodo.24854385
 identifiers:
   - type: doi
