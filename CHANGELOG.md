@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-05)
 
 ### Fixed
 - Small roots next to a much larger one (e.g. x³ + 1e6 x² + x − 1e-6) lost
