@@ -3,6 +3,7 @@
 [![PyPI](https://img.shields.io/pypi/v/fmcubic.svg)](https://pypi.org/project/fmcubic/)
 [![Python](https://img.shields.io/pypi/pyversions/fmcubic.svg)](https://pypi.org/project/fmcubic/)
 [![Paper DOI](https://img.shields.io/badge/DOI-10.1063%2F5.0073851-blue.svg)](https://doi.org/10.1063/5.0073851)
+[![Software DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24854385.svg)](https://doi.org/10.5281/zenodo.24854385)
 
 A serious, honest Python implementation of the **Fernández Molina** series
 method for cubic equations.
@@ -213,6 +214,11 @@ Vieta consistency, and 2,000 random cubics checked against the polynomial.
 
 If you use this package, please cite the original article. GitHub's
 "Cite this repository" button reads [`CITATION.cff`](CITATION.cff).
+
+The software itself is archived on Zenodo:
+[10.5281/zenodo.24854385](https://doi.org/10.5281/zenodo.24854385)
+(all versions; each release also gets its own DOI, e.g. v0.1.1 is
+[10.5281/zenodo.24854386](https://doi.org/10.5281/zenodo.24854386)).
 
 ```bibtex
 @article{FernandezMolina2022,

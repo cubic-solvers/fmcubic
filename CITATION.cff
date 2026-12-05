@@ -18,6 +18,17 @@ authors:
     given-names: Antonio J.
     affiliation: Universidad Politécnica Territorial de Mérida (UPTM), Venezuela
 version: 0.1.1
+doi: 10.5281/zenodo.24854385
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24854385
+    description: Zenodo concept DOI (all versions of fmcubic)
+  - type: doi
+    value: 10.5281/zenodo.24854386
+    description: Zenodo DOI of fmcubic v0.1.1
+  - type: doi
+    value: 10.1063/5.0073851
+    description: Article that introduced the method
 license: MIT
 repository-code: "https://github.com/cubic-solvers/fmcubic"
 url: "https://pypi.org/project/fmcubic/"
