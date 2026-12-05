@@ -38,6 +38,12 @@
       "relation": "isSupplementTo",
       "resource_type": "publication-article",
       "scheme": "doi"
+    },
+    {
+      "identifier": "https://cubic-clarity-engine.vercel.app",
+      "relation": "isSupplementedBy",
+      "resource_type": "software",
+      "scheme": "url"
     }
   ]
 }

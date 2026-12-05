@@ -6,7 +6,7 @@
 [![Software DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24854385.svg)](https://doi.org/10.5281/zenodo.24854385)
 
 A serious, honest Python implementation of the **Fernández Molina** series
-method for cubic equations.
+method for cubic equations, plus a quartic solver built on it.
 
 > **Reference:** Fernández Molina, R. A., Sigalotti, L. Di G., Rendón, O.,
 > & Mejias, A. J. (2022). *A rapidly convergent method for solving
@@ -20,6 +20,10 @@ Ramón A. Fernández Molina (first author) · Leonardo Di G. Sigalotti
 Reference Python implementation of the method. Explicit about what is
 faithful to the paper and what is a practical fallback in IEEE-754 double
 precision.
+
+**Try it in the browser:** https://cubic-clarity-engine.vercel.app
+(interactive demo: cubic and quartic solvers, convergence plot and the
+Patel-Teja benchmark of Table I).
 
 ---
 
@@ -59,6 +63,40 @@ print(res.notes)
 | `p`, `q`, `delta`    | depressed-cubic invariants                       |
 | `ratio`              | `q²/(4Δ)` — the series convergence ratio         |
 | `notes`              | free-form caveats                                |
+
+## Quartic equations
+
+`solve_quartic` solves A x⁴ + B x³ + C x² + D x + E = 0 by splitting it
+into two quadratics through a resolvent cubic. The method follows
+Ramón A. Fernández Molina's QuickBASIC program *Programas para polinomios
+de 4to grado* (2006). There, the resolvent's root was found by a
+digit-by-digit sign search; here it is solved with the Fernández Molina
+series (`solve_cubic`).
+
+```python
+from fmcubic import solve_quartic
+
+res = solve_quartic(1, -10, 35, -50, 24)   # (x-1)(x-2)(x-3)(x-4)
+print(res.roots)               # → [4, 3, 2, 1]
+print(res.resolvent.branch)    # → "series-B-Eq30"
+print(res.factors)             # → ((-7, 12), (-3, 2)): (x²-7x+12)(x²-3x+2)
+```
+
+With b = B/A, c = C/A, d = D/A, e = E/A the resolvent of the 2006
+program is
+
+    L³ − 2c L² + (c² + bd − 4e) L + (d² + b²e − bcd) = 0,
+
+where L = p₁p₂ for the factorisation (x² + p₁x + q₁)(x² + p₂x + q₂).
+A real root with b² − 4L ≥ 0 and (c − L)² − 4e ≥ 0 gives real quadratic
+factors. Practical additions over the 2006 program: the factors are formed
+without cancellation (p₂ = L/p₁, q₂ = e/q₁) and each root gets up to two
+Newton steps on the original quartic, kept only if they reduce |f(x)|.
+
+`QuarticResult` holds `roots`, `resolvent` (the full `SolveResult` of the
+cubic), `L`, `factors` and `notes`. Tested against 3,000 random quartics
+(residual < 1e-10 of the polynomial's scale) and 1,000 compared with
+`numpy.roots`.
 
 ## Branch tree
 
@@ -183,7 +221,8 @@ python -m pytest -q
 
 Covers: triple root, p=0/q≠0, Δ=0, three real roots, complex conjugates,
 extreme coefficients, buffer zone, Patel-Teja Z/ρ/V against the paper,
-Vieta consistency, and 2,000 random cubics checked against the polynomial.
+Vieta consistency, 2,000 random cubics checked against the polynomial, and
+the quartic solver (known roots, random quartics, `numpy.roots`).
 
 ## What's faithful and what isn't (one-page summary)
 
