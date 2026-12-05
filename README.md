@@ -201,6 +201,14 @@ Vieta consistency, and 2,000 random cubics checked against the polynomial.
   polished with Newton-Raphson, because convergence there is too slow.
 - The same polish if a series hits `max_terms` without reaching `tol`.
 
+## Releasing (maintainers)
+
+1. Bump `version` in `pyproject.toml`, `fmcubic/__init__.py` and
+   `CITATION.cff`, and add a `CHANGELOG.md` entry.
+2. Publish a GitHub release whose tag is `v<version>` (e.g. `v0.1.1`).
+3. The `publish to PyPI` workflow tests, builds and uploads the package
+   through PyPI Trusted Publishing (no API token needed).
+
 ## How to cite
 
 If you use this package, please cite the original article. GitHub's
