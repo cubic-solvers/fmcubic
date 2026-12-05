@@ -63,7 +63,7 @@ PATEL_TEJA_CASES: List[PatelTejaCase] = [
         double_precision_limited=False,
         notes=(
             "Coefficients differ by 8-9 orders of magnitude. "
-            "Cardano gives ~9.477e-8 (wrong by 10^4%). "
+            "The paper reports Cardano giving ~9.477e-8 (wrong by 10^4%); in double here it gives another wrong value (~1.4e-8). "
             "FM paper result: 8.765491017508983e-10. "
             "In double, D ≈ 2.4e-17 is near machine epsilon × |C|, "
             "causing ~2e-7% residual error — consistent with paper Table II."
@@ -97,7 +97,7 @@ PATEL_TEJA_CASES: List[PatelTejaCase] = [
             "Coefficients span ~10 orders of magnitude; |Δ| ~ 10^37. "
             "q²/4 ≈ p³/27 ≈ 4.354e51 — subtraction loses ~14 digits (catastrophic "
             "cancellation). FM paper result: 1.062627261021974. "
-            "Cardano gives ~115.97 (wrong by 10^4%). "
+            "The paper reports Cardano giving ~115.97 (wrong by 10^4%); in double here it gives another wrong value (~0.69). "
             "In double, Δ keeps ~2 digits but FM only needs 4Δ/q² ≈ -5e-15, "
             "so Eq. (30) + deflation with c = -D/x1 recovers the root; "
             "Cardano in double still fails."
@@ -137,7 +137,7 @@ def solve_cardano(A: float, B: float, C: float, D: float) -> List[Complex]:
         u = _signed_cbrt(-q / 2)
         return [Complex(2 * u - shift), Complex(-u - shift), Complex(-u - shift)]
     # delta < 0 — trigonometric (Viète)
-    r = sqrt(-(p ** 3) / 27)
+    r = sqrt(-(p * p * p) / 27)
     arg = max(-1.0, min(1.0, -q / (2 * r)))
     phi = acos(arg)
     m = 2 * _cbrt(r)

@@ -31,17 +31,17 @@ and Z7 ≥ 0, which gives two quadratics with real coefficients.
 Practical additions (not in the 2006 program): the pairing of the signs is
 chosen by the residual of p₁ q₂ + p₂ q₁ = d (the program compares
 b(c − L) ± √(Z6·Z7) with 2d, line 8795); p₂ = L/p₁ and q₂ = e/q₁ avoid
-cancellation; and each root gets up to two Newton steps on the original
-quartic, kept only if they lower |f(x)|.
+cancellation; and all roots get a final simultaneous Newton polish on the
+original quartic (fmcubic._polish), kept only where it lowers |f(x)|.
 """
 
 from __future__ import annotations
 
-import cmath
 from dataclasses import dataclass, field
 from math import sqrt, copysign, isfinite
 from typing import List, Tuple
 
+from ._polish import polish_roots
 from .core import Complex, SolveResult, solve_cubic
 
 
@@ -84,33 +84,10 @@ def _quadratic_roots(p: float, q: float) -> List[complex]:
     return [complex(-p / 2.0, s / 2.0), complex(-p / 2.0, -s / 2.0)]
 
 
-def _polish(coeffs: Tuple[float, ...], z: complex, steps: int = 2) -> complex:
-    """Up to `steps` Newton steps on the quartic, kept only if |f| drops."""
-    a, b, c, d, e = coeffs
-
-    def f(x):
-        return (((a * x + b) * x + c) * x + d) * x + e
-
-    def fp(x):
-        return ((4 * a * x + 3 * b) * x + 2 * c) * x + d
-
-    fz = abs(f(z))
-    for _ in range(steps):
-        der = fp(z)
-        if der == 0 or fz == 0:
-            break
-        nz = z - f(z) / der
-        fn = abs(f(nz))
-        if not fn < fz:
-            break
-        z, fz = nz, fn
-    return z
-
-
 def _split(b: float, c: float, d: float, e: float, L: float):
     """Quadratic factors (p1, q1), (p2, q2) for resolvent root L."""
     z6 = max(b * b - 4.0 * L, 0.0)
-    z7 = max((c - L) ** 2 - 4.0 * e, 0.0)
+    z7 = max((c - L) * (c - L) - 4.0 * e, 0.0)
     s, t = sqrt(z6), sqrt(z7)
     best = None
     for sigma in (1.0, -1.0):
@@ -149,7 +126,7 @@ def solve_quartic(
         Real coefficients, A ≠ 0.
     tol, max_terms : passed to ``solve_cubic`` for the resolvent.
     polish : bool, default True
-        Apply up to two Newton steps per root on the original quartic.
+        Final simultaneous Newton polish of all roots on the original quartic.
 
     Returns
     -------
@@ -164,18 +141,18 @@ def solve_quartic(
     res = solve_cubic(*rc, tol=tol, max_terms=max_terms)
 
     # Real resolvent roots; prefer the one giving real quadratic factors.
-    cands = [r.re for r in res.roots if r.is_real(1e-7 * max(1.0, abs(r.re)))]
+    cands = [r.re for r in res.roots if r.is_real(1e-7)]
     if not cands:  # cannot happen for a real cubic; defensive
         cands = [min(res.roots, key=lambda r: abs(r.im)).re]
 
     best = None
     for L in cands:
         z6 = b * b - 4.0 * L
-        z7 = (c - L) ** 2 - 4.0 * e
+        z7 = (c - L) * (c - L) - 4.0 * e
         # Feasibility relative to each discriminant's own terms (no absolute
         # floor, so tiny coefficients are judged on their own scale).
         neg6 = max(0.0, -z6) / max(b * b, 4 * abs(L)) if z6 < 0 else 0.0
-        neg7 = max(0.0, -z7) / max((c - L) ** 2, 4 * abs(e)) if z7 < 0 else 0.0
+        neg7 = max(0.0, -z7) / max((c - L) * (c - L), 4 * abs(e)) if z7 < 0 else 0.0
         _, (p1, q1), (p2, q2) = _split(b, c, d, e, L)
         # Rebuild x⁴+bx³+cx²+dx+e from the factors and compare term by term.
         rebuilt = (
@@ -196,12 +173,12 @@ def solve_quartic(
 
     raw = _quadratic_roots(p1, q1) + _quadratic_roots(p2, q2)
     coeffs = (1.0, b, c, d, e)
-    out: List[Complex] = []
-    for z in raw:
-        if polish:
-            z = _polish(coeffs, z)
-        im = z.imag if abs(z.imag) > 1e-14 * max(1.0, abs(z)) else 0.0
-        out.append(Complex(z.real, im))
+    if polish:
+        raw, _steps = polish_roots(coeffs, raw)
+    # Relative test only: 1e-20 ± 1e-20i is a complex pair, not a real root.
+    out: List[Complex] = [
+        Complex(z.real, z.imag if abs(z.imag) > 1e-14 * abs(z) else 0.0) for z in raw
+    ]
 
     notes = (
         f"Resolvent cubic solved by {res.method} ({res.branch}); "
