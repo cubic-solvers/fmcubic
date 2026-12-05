@@ -8,6 +8,7 @@ authors:
   - family-names: Fernández Molina
     given-names: Ramón A.
     affiliation: Universidad Politécnica Territorial de Mérida (UPTM), Venezuela
+    orcid: "https://orcid.org/0000-0001-8399-2647"
   - family-names: Sigalotti
     given-names: Leonardo Di G.
     affiliation: Universidad Autónoma Metropolitana - Azcapotzalco (UAM-A), Mexico
@@ -45,6 +46,7 @@ preferred-citation:
     - family-names: Fernández Molina
       given-names: Ramón A.
       affiliation: Universidad Politécnica Territorial de Mérida (UPTM), Venezuela
+      orcid: "https://orcid.org/0000-0001-8399-2647"
     - family-names: Sigalotti
       given-names: Leonardo Di G.
       affiliation: Universidad Autónoma Metropolitana - Azcapotzalco (UAM-A), Mexico
