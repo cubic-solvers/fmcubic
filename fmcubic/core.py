@@ -441,7 +441,7 @@ def _solve_cubic_core(
     if isfinite(ratio) and abs(abs(ratio) - 1.0) < FM_BUFFER_DELTA:
         y_seed, _tr, _n, _ = _series_root(q, delta, shift, ratio, tol, 60)
         roots, iters, trace = _solve_newton(
-            A, B, C, D, tol, max_terms, x0=y_seed - shift)
+            1.0, B / A, C / A, D / A, tol, max_terms, x0=y_seed - shift)
         return SolveResult(
             roots=roots,
             method="Fernández Molina (BUFFER fallback: Newton, |ratio|≈1)",
@@ -462,7 +462,7 @@ def _solve_cubic_core(
         # Series did not reach `tol` within max_terms (slow zone near
         # |ratio| = 1): polish the truncated sum with Newton-Raphson.
         nroots, nit, ntrace = _solve_newton(
-            A, B, C, D, tol, max_terms, x0=x1 - shift)
+            1.0, B / A, C / A, D / A, tol, max_terms, x0=x1 - shift)
         x1 = nroots[0].re + shift
         partials += ntrace
         polish_note = f" Series truncated at {max_terms} terms; polished with {nit} Newton step(s)."
