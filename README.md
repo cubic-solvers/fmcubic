@@ -14,7 +14,7 @@ method for cubic equations, plus a quartic solver built on it.
 > https://doi.org/10.1063/5.0073851 (open access, CC BY 4.0)
 
 **Authors of the mathematical method:**
-Ramón A. Fernández Molina (first author) · Leonardo Di G. Sigalotti
+Ramón A. Fernández Molina (first author, [ORCID 0000-0001-8399-2647](https://orcid.org/0000-0001-8399-2647)) · Leonardo Di G. Sigalotti
 (corresponding author) · Otto Rendón · Antonio J. Mejias
 
 Reference Python implementation of the method. Explicit about what is
