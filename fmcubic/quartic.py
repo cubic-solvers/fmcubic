@@ -141,7 +141,7 @@ def solve_quartic(
     res = solve_cubic(*rc, tol=tol, max_terms=max_terms)
 
     # Real resolvent roots; prefer the one giving real quadratic factors.
-    cands = [r.re for r in res.roots if r.is_real(1e-7 * max(1.0, abs(r.re)))]
+    cands = [r.re for r in res.roots if r.is_real(1e-7)]
     if not cands:  # cannot happen for a real cubic; defensive
         cands = [min(res.roots, key=lambda r: abs(r.im)).re]
 

@@ -24,6 +24,14 @@ against mpmath at 60 digits.
   1e-11 to 1e11 lost a root. Same polish and a relative threshold.
 - `classify_stability` uses relative tests (x³ − 8 is a closed form, not
   a critical zone).
+- Coefficients of 1e200 and beyond (e.g. x³ − 1e200 x) raised
+  OverflowError when p, q, Δ were scaled back for display; they now
+  saturate to ±inf.
+- Roots 100+ orders of magnitude apart (1e-150, 1e-50, 1e100): the small
+  ones came out as 0 because the scaled coefficients underflowed. The
+  cubic is deflated again from x₁ with the unscaled coefficients.
+- `Complex.is_real(tol)` is relative (|im| ≤ tol·|re|), so tiny complex
+  pairs such as 1e-75 i are no longer reported as real.
 
 ### Changed
 - "Mejias" spelled as in the paper (no accent) in the package metadata.

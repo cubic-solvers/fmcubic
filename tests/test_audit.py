@@ -88,3 +88,41 @@ def test_cubic_against_mpmath(case):
 @pytest.mark.parametrize("case", REF["quartic"], ids=lambda c: c["fam"])
 def test_quartic_against_mpmath(case):
     assert max_rel_diff(roots(solve_quartic(*case["co"])), case["ref"]) < 1e-11
+
+
+@pytest.mark.parametrize("co", [(1, 0, -1e200, 0), (1, 1e200, 1, 1), (1e300, 1, 1, 1), (1, -1e300, 1, -1)])
+def test_coefficients_beyond_1e200_do_not_raise(co):
+    r = solve_cubic(*co)
+    assert len(r.roots) == 3
+    assert all(abs(z.re) < float("inf") and abs(z.im) < float("inf") for z in r.roots)
+
+
+def test_x3_minus_1e200x():
+    assert sorted(z.re for z in solve_cubic(1, 0, -1e200, 0).roots) == pytest.approx([-1e100, 0, 1e100])
+
+
+@pytest.mark.parametrize("rs", [(1e-150, 1e-50, 1e100), (1e-150, 1e-50, 1e150), (1e-300, 1.0, 1e300)])
+def test_roots_hundreds_of_orders_apart(rs):
+    a, b, c = rs
+    co = (1, -(a + b + c), a * b + a * c + b * c, -a * b * c)
+    got = sorted(z.re for z in solve_cubic(*co).roots)
+    assert got == pytest.approx(sorted(rs), rel=1e-12)
+
+
+def test_complex_pair_far_below_a_huge_root():
+    r = solve_cubic(1, 1e200, 1, 1).roots
+    small = [z for z in r if abs(z.re) < 1]
+    assert len(small) == 2 and all(not z.is_real() for z in small)
+    assert abs(small[0].im) == pytest.approx(1e-100, rel=1e-12)
+
+
+def test_quartic_tiny_constant():
+    r = solve_quartic(1, 0, 0, 0, -1e-300).roots
+    assert sorted(abs(complex(z.re, z.im)) for z in r) == pytest.approx([1e-75] * 4, rel=1e-12)
+    assert sum(z.is_real() for z in r) == 2
+
+
+def test_is_real_is_relative():
+    from fmcubic import Complex
+    assert not Complex(1e-20, 1e-20).is_real()
+    assert Complex(1e10, 1e-3).is_real()

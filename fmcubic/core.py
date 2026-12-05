@@ -55,10 +55,11 @@ class Complex:
     im: float = 0.0
 
     def is_real(self, tol: float = 1e-8) -> bool:
-        return abs(self.im) < tol
+        """True when |im| ≤ tol·|re| (relative, so 1e-20 ± 1e-20i is complex)."""
+        return abs(self.im) <= tol * abs(self.re)
 
     def __repr__(self) -> str:
-        if abs(self.im) < 1e-12:
+        if abs(self.im) <= 1e-12 * abs(self.re):
             return f"{self.re:.12g}"
         sign = "+" if self.im >= 0 else "-"
         return f"{self.re:.12g} {sign} {abs(self.im):.12g}i"
@@ -326,6 +327,14 @@ def _series_root(
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
+def _ldexp(x: float, k: int) -> float:
+    """ldexp that saturates to ±inf instead of raising OverflowError."""
+    try:
+        return ldexp(x, k)
+    except OverflowError:
+        return copysign(float("inf"), x)
+
+
 def _root_scale(b: float, c: float, d: float) -> int:
     """Exponent k such that 2**k is about the size of the roots.
 
@@ -374,13 +383,30 @@ def solve_cubic(
     b, c, d = ldexp(b0, -k), ldexp(c0, -2 * k), ldexp(d0, -3 * k)
     r = _solve_cubic_core(1.0, b, c, d, tol, max_terms)
     raw = [complex(z.re, z.im) for z in r.roots]
-    pol, steps = polish_roots((1.0, b, c, d), raw)
-    if any(x != y for x, y in zip(pol, raw)):
+    pol, _ = polish_roots((1.0, b, c, d), raw)
+    roots = [complex(_ldexp(z.real, k), _ldexp(z.imag, k)) for z in pol]
+    # When the roots span ~100 orders of magnitude, the scaled coefficients
+    # c/4^k, d/8^k can underflow to 0 and the small roots come out as 0.
+    # Where the original monic cubic can be evaluated without overflow,
+    # deflate again from x1 with the unscaled coefficients and polish there.
+    # (Roots whose cube overflows are left as they are: their residual is
+    # inf before and after, so the polish keeps them.)
+    if all(isfinite(v) for v in (b0, c0, d0)) and isfinite(roots[0].real):
+        alt = [complex(z.re, z.im) for z in _deflate_stable(1.0, b0, c0, roots[0].real, d0)]
+
+        def err(rs):
+            vals = [_rel_residual(1.0, b0, c0, d0, Complex(z.real, z.imag)) for z in rs[1:]]
+            return max(v if v == v else float("inf") for v in vals)
+        if err(alt) < err(roots):
+            roots = alt
+        roots, _ = polish_roots((1.0, b0, c0, d0), roots)
+    if any(complex(z.re, z.im) != w for z, w in zip(r.roots, roots)):
         r.notes += (" Final Newton polish on the original polynomial "
                     "(practical addition, not in the paper).")
-    r.roots = [Complex(ldexp(z.real, k), ldexp(z.imag, k)) for z in pol]
-    r.convergence_trace = [ldexp(t, k) for t in r.convergence_trace]
-    r.p, r.q, r.delta = ldexp(r.p, 2 * k), ldexp(r.q, 3 * k), ldexp(r.delta, 6 * k)
+    r.roots = [Complex(z.real, z.imag) for z in roots]
+    r.convergence_trace = [_ldexp(t, k) for t in r.convergence_trace]
+    # p, q, Δ are only reported; beyond the double range they become ±inf.
+    r.p, r.q, r.delta = _ldexp(r.p, 2 * k), _ldexp(r.q, 3 * k), _ldexp(r.delta, 6 * k)
     return r
 
 
