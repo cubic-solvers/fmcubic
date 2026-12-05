@@ -21,6 +21,10 @@ Reference Python implementation of the method. Explicit about what is
 faithful to the paper and what is a practical fallback in IEEE-754 double
 precision.
 
+**Try it in the browser:** https://cubic-clarity-engine.vercel.app
+(interactive demo: cubic and quartic solvers, convergence plot and the
+Patel-Teja benchmark of Table I).
+
 ---
 
 ## Install

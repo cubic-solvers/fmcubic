@@ -39,6 +39,7 @@ Homepage = "https://github.com/cubic-solvers/fmcubic"
 Source = "https://github.com/cubic-solvers/fmcubic"
 Issues = "https://github.com/cubic-solvers/fmcubic/issues"
 Paper = "https://doi.org/10.1063/5.0073851"
+Demo = "https://cubic-clarity-engine.vercel.app"
 
 [tool.setuptools]
 packages = ["fmcubic"]
