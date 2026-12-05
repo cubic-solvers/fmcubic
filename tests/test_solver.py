@@ -108,3 +108,40 @@ def test_classify_stability_smoke():
 def test_zero_leading_coefficient_raises():
     with pytest.raises(ValueError):
         solve_cubic(0, 1, 2, 3)
+
+
+# ---------------------------------------------------------------------------
+# Δ<0 now goes through the paper's series (Eq. 17 or Eq. 30), not Viète.
+# ---------------------------------------------------------------------------
+import random
+
+
+def _check_roots(A, B, C, D, roots, rtol=1e-9):
+    for r in roots:
+        z = complex(r.re, r.im)
+        f = ((A * z + B) * z + C) * z + D
+        scale = abs(A * z ** 3) + abs(B * z ** 2) + abs(C * z) + abs(D)
+        assert abs(f) <= rtol * scale, (A, B, C, D, r, abs(f), scale)
+
+
+@pytest.mark.parametrize("roots_true", [
+    (1.0, 2.0, 3.0), (-5.0, 0.5, 7.25), (1e-3, 1.0, 1e3), (-2.0, -1.0, 10.0),
+])
+def test_three_real_roots_use_series(roots_true):
+    a, b, c = roots_true
+    A, B, C, D = 1.0, -(a + b + c), a * b + a * c + b * c, -a * b * c
+    res = solve_cubic(A, B, C, D)
+    assert res.delta < 0
+    assert res.branch in ("series-A-Eq17", "series-B-Eq30", "buffer-newton")
+    got = sorted(r.re for r in res.roots)
+    for g, t in zip(got, sorted(roots_true)):
+        assert g == pytest.approx(t, rel=1e-9, abs=1e-12)
+
+
+def test_random_cubics_satisfy_polynomial():
+    rng = random.Random(12345)
+    for _ in range(2000):
+        A = rng.choice([-1, 1]) * 10 ** rng.uniform(-3, 3)
+        B, C, D = (rng.uniform(-10, 10) for _ in range(3))
+        res = solve_cubic(A, B, C, D)
+        _check_roots(A, B, C, D, res.roots, rtol=1e-8)

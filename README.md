@@ -38,11 +38,11 @@ Requires Python ≥ 3.11 (uses `math.cbrt`).
 from fmcubic import solve_cubic
 
 res = solve_cubic(1, -6, 11, -6)
-print(res.method)        # → "Fernández Molina (trigonometric fallback, Δ<0)"
-print(res.branch)        # → "trig-viete"
-print(res.iterations)    # → 1
+print(res.method)        # → "Fernández Molina (Series A, Eq. 17)"
+print(res.branch)        # → "series-A-Eq17"
+print(res.iterations)    # → 4
 for r in res.roots:
-    print(r)             # → 3, 1, 2 (approximately; order is not sorted)
+    print(r)             # → 2, 3, 1 (order is not sorted)
 print(res.notes)
 ```
 
@@ -52,7 +52,7 @@ print(res.notes)
 |----------------------|--------------------------------------------------|
 | `roots`              | three `Complex(re, im)` roots                    |
 | `method`             | human-readable branch label                      |
-| `branch`             | machine tag (`series-A-Eq17`, `trig-viete`, …)   |
+| `branch`             | machine tag (`series-A-Eq17`, `series-B-Eq30`, …) |
 | `iterations`         | series terms or Newton iterations                |
 | `convergence_trace`  | per-step approximation of x₁                     |
 | `p`, `q`, `delta`    | depressed-cubic invariants                       |
@@ -67,18 +67,17 @@ print(res.notes)
 | `p-axis-Eq57`   | p≈0, q≠0                 | Eq. (57)               | **paper-faithful**    |
 | `delta-zero`    | Δ≈0                      | closed form            | **paper-faithful**    |
 | `curve-Eq37-58` | p³ + 27q²/2 ≈ 0          | Eq. (37) + (58)        | **paper-faithful**    |
-| `series-A-Eq17` | Δ>0, |q²/(4Δ)| < 1       | Eq. (17)               | **paper-faithful**    |
-| `series-B-Eq30` | Δ>0, |q²/(4Δ)| > 1       | Eq. (30)               | **paper-faithful**    |
+| `series-A-Eq17` | |q²/(4Δ)| < 1 (any sign of Δ) | Eq. (17)           | **paper-faithful**    |
+| `series-B-Eq30` | |4Δ/q²| < 1 (any sign of Δ)  | Eq. (30)           | **paper-faithful**    |
 | `buffer-newton` | ||ratio|−1| < 0.05       | —                      | practical fallback     |
-| `trig-viete`    | Δ < 0                    | Viète                  | numerical equivalent   |
 
-For **Δ<0** (three real roots) the paper uses the real series of
-Eq. (30), which converges whenever |4Δ/q²| < 1 (Sec. III, Fig. 2). All
-three Patel-Teja polynomials of Table I are in this region. This package
-does *not* apply Eq. (30) there yet: it uses Viète's trigonometric form,
-which is mathematically exact but is a substitution, not a faithful
-execution. See [Reproducing the paper](#reproducing-the-paper) for what
-this means in practice.
+Both series are real for either sign of Δ, so three-real-root cubics
+(Δ<0) go through Eq. (17) or Eq. (30) exactly as in the paper. The other
+two roots come from the quadratic of Eqs. (48)-(53), with its constant
+term taken as c = -D/x1 (the identity stated below Eq. 48), which avoids
+cancellation. If a series has not reached `tol` after `max_terms` terms
+(near |ratio| = 1), the truncated sum is polished with Newton-Raphson and
+`notes` says so.
 
 ## Numerical honesty
 
@@ -90,9 +89,10 @@ demonstrates it:
   precision this leaves ~2 significant digits of Δ.
 * The series method consumes the *ratio* 4Δ/q², which is far less
   sensitive — but any caller using Δ directly should be aware.
-* Some polynomials evaluate to `f(x) == 0.0` exactly in IEEE-754 at a
-  point that **does not satisfy Vieta's relations** (spurious zero).
-  Use `vieta_residuals(A, B, C, D, roots)` to detect this.
+* For Z and V, 4Δ/q² ≈ -5e-15, so only the first one or two series terms
+  matter and the 2-digit Δ does not hurt the result (paper Sec. VI).
+* Use `vieta_residuals(A, B, C, D, roots)` to check that a returned
+  triplet really factors the input polynomial.
 
 ## Patel-Teja benchmark
 
@@ -109,13 +109,14 @@ for cr in report.cases:
 
 | Case | Conditioning      | Validation criterion               |
 |------|-------------------|------------------------------------|
-| Z    | severe (Δ ≈ 10⁻¹⁸) | FM↔Cardano consensus               |
-| ρ    | well conditioned  | FM matches paper to <1e-7 %         |
-| V    | extreme (10⁵¹+10⁵¹)| FM↔Cardano consensus + Vieta check |
+| Case | Conditioning        | FM vs experimental | Cardano (double) |
+|------|---------------------|--------------------|------------------|
+| Z    | severe (Δ ≈ 10⁻¹⁸)  | 3.7e-7 %           | fails (~1500 %)  |
+| ρ    | well conditioned    | 1.7e-7 %           | correct          |
+| V    | extreme (10⁵¹+10⁵¹) | 2.5e-5 %           | fails (~35 %)    |
 
-A consensus pass for Z and V only means that this package and Cardano
-agree with each other. It does **not** mean the physical root matches the
-paper: for those two cases it currently does not (next section).
+Every case must match the paper's physical root to < 1e-4 %, as in
+Table II of the paper.
 
 ## Reproducing the paper
 
@@ -142,37 +143,35 @@ x^3 + 3x + 1 = 0   branch=series-A-Eq17   q^2/(4*Delta)=0.2
   terms=15  x1=-0.3221853546259906  |error|=9.5e-14
 ```
 
-**2. Patel-Teja / propylene benchmark (Table I).** Output of the script,
-comparing each root with the value published in Table I:
+**2. Patel-Teja / propylene benchmark (Table I).** All three cases use
+the Eq. (30) series, as in the paper. Output of the script, comparing
+each root with the value published in Table I:
 
 ```
   case quantity                        paper                  fmcubic  rel. diff
   Z    4*Delta/q^2    -4.665761448845171e-15   -4.742301511832499e-15    1.6e-02
-  Z    x1                 0.9999999715138052       0.9999999715188088    5.0e-12
-  Z    x2              2.716768562318761e-08    1.402211752266069e-08    4.8e-01
-  Z    x3              8.765491017508983e-10    1.402211752266069e-08    1.5e+01
-       branch                     delta-zero
+  Z    x1                 0.9999999715138052        0.999999971518809    5.0e-12
+  Z    x2              2.716768562318761e-08    2.716768572480449e-08    3.7e-09
+  Z    x3              8.765491017508983e-10    8.765490984722924e-10    3.7e-09
+       branch                  series-B-Eq30
   rho  4*Delta/q^2      -0.00729034632609947    -0.007290346326099525    7.5e-15
-  rho  x1              8.248886115354737e-10    8.248887684025874e-10    1.9e-07
-  rho  x2                0.03036285829525549      0.03036285829525542    2.2e-15
-  rho  x3                 0.9410637546022087       0.9410637546022085    2.4e-16
-       branch                     trig-viete
+  rho  x1              8.248886115354737e-10    8.248886122807189e-10    9.0e-10
+  rho  x2                0.03036285829525549      0.03036285829525497    1.7e-14
+  rho  x3                 0.9410637546022087       0.9410637546022091    4.7e-16
+       branch                  series-B-Eq30
   V    4*Delta/q^2    -4.665761448845184e-15   -4.884486077313512e-15    4.7e-02
   V    x1                  1212284889.271456        1212284889.271456    2.0e-16
-  V    x2                  32.93497569549508        33.30505698919296    1.1e-02
-  V    x3                  1.062627261021974       0.6925455927848816    3.5e-01
-       branch                     trig-viete
+  V    x2                  32.93497569549508         32.9349761831975    1.5e-08
+  V    x3                  1.062627261021974        1.062626994826791    2.5e-07
+       branch                  series-B-Eq30
 ```
 
-What this shows today:
-
-* **ρ (density):** all three roots match Table I; the physical root
-  x3 = 0.9410637546022087 is reproduced to the last digit.
-* **Z and V:** the largest root x1 matches, but the physical root x3
-  (the one the paper is about) does **not**. The paper obtains it with the
-  Eq. (30) series plus Eqs. (51)-(56); this package takes the Viète /
-  closed-form path for these inputs. Implementing Eq. (30) for Δ<0 is the
-  open item needed to reproduce the paper's headline result.
+All roots match Table I. The physical root x3 is reproduced to within
+4e-9 (Z), 5e-16 (ρ) and 2.5e-7 (V) of the published value; for V the
+remaining difference is in the paper's last digits, since a 60-digit
+mpmath solve of the same coefficients gives 1.062627002211862, within
+7e-9 of fmcubic. The 4Δ/q² row differs because Δ keeps only ~2 digits in
+double for Z and V; the series result does not depend on them.
 
 ## Tests
 
@@ -182,7 +181,8 @@ python -m pytest -q
 ```
 
 Covers: triple root, p=0/q≠0, Δ=0, three real roots, complex conjugates,
-extreme coefficients, buffer zone, Patel-Teja Z/ρ/V, and Vieta consistency.
+extreme coefficients, buffer zone, Patel-Teja Z/ρ/V against the paper,
+Vieta consistency, and 2,000 random cubics checked against the polynomial.
 
 ## What's faithful and what isn't (one-page summary)
 
@@ -192,20 +192,14 @@ extreme coefficients, buffer zone, Patel-Teja Z/ρ/V, and Vieta consistency.
   curve `p³ + 27q²/2 = 0` (Eqs. 37 + 58).
 - Series A (Eq. 17) and Series B (Eq. 30) with **incremental binomial
   recurrence** `c_{i+1} = c_i · (1/3 − i)/(i+1)`.
-- Stabilized Eq. (51)-(53) deflation Γ for the other two roots.
+- Both series used for either sign of Δ, including Δ<0 (Sec. III, VI).
+- Stabilized Eq. (51)-(53) deflation Γ for the other two roots, with
+  c = -D/x1.
 
-**Practical / equivalent:**
-- Trigonometric (Viète) form for **Δ<0** — the paper uses the real
-  series of Eq. (30) there; we substitute the closed form.
-- A small **buffer zone** around |ratio|=1 that switches to
-  Newton-Raphson because the series convergence is impractically slow
-  there.
-
-**Not yet implemented:**
-- The Eq. (30) series for Δ<0 with |4Δ/q²| < 1 (the region of all
-  three Patel-Teja cases).
-- Extended-precision (≥128-bit) mode required to reproduce Patel-Teja
-  cases Z and V exactly.
+**Practical additions (not in the paper):**
+- A small **buffer zone** around |ratio|=1 where a 60-term series is
+  polished with Newton-Raphson, because convergence there is too slow.
+- The same polish if a series hits `max_terms` without reaching `tol`.
 
 ## How to cite
 
