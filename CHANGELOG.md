@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 (2026-12-05)
+
+### Added
+- `solve_quartic(A, B, C, D, E)`: fourth-degree solver that splits the
+  quartic into two quadratics through a resolvent cubic, following
+  R. A. Fernández Molina's 2006 QuickBASIC program. The resolvent is solved
+  with the Fernández Molina series (`solve_cubic`). Returns a
+  `QuarticResult` with the roots, the resolvent's `SolveResult`, the
+  resolvent root and the two quadratic factors.
+- Tests for the quartic solver, including 3,000 random quartics checked
+  against the polynomial and 1,000 compared with `numpy.roots`.
+
 ## 0.1.1 (2026-12-05)
 
 ### Fixed

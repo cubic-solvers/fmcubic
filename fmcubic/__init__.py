@@ -8,6 +8,8 @@ Reference:
 
 Public API:
   solve_cubic(A, B, C, D, tol=1e-12, max_terms=200) -> SolveResult
+  solve_quartic(A, B, C, D, E) -> QuarticResult   (resolvent cubic solved
+      with the FM series; after R. A. Fernández Molina's 2006 program)
 """
 from .core import (
     solve_cubic,
@@ -17,6 +19,7 @@ from .core import (
     classify_stability,
     vieta_residuals,
 )
+from .quartic import solve_quartic, QuarticResult
 from .benchmark import (
     PATEL_TEJA_CASES,
     run_patel_teja_validation,
@@ -24,6 +27,8 @@ from .benchmark import (
 
 __all__ = [
     "solve_cubic",
+    "solve_quartic",
+    "QuarticResult",
     "SolveResult",
     "Complex",
     "depress",
@@ -33,4 +38,4 @@ __all__ = [
     "run_patel_teja_validation",
 ]
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
