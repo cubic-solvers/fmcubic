@@ -1,0 +1,43 @@
+{
+  "title": "fmcubic: reference implementation of the Fernández Molina series method for cubic equations",
+  "upload_type": "software",
+  "description": "<p>Python reference implementation of the <strong>Fernández Molina</strong> series method for solving cubic equations, introduced in R. A. Fernández Molina, L. Di G. Sigalotti, O. Rendón and A. J. Mejias, <em>A rapidly convergent method for solving third-order polynomials</em>, AIP Advances 12(4), 045002 (2022), <a href=\"https://doi.org/10.1063/5.0073851\">https://doi.org/10.1063/5.0073851</a>.</p><p>The method expresses the roots of a cubic as rapidly convergent power series and avoids the catastrophic cancellation that makes Cardano's formula fail on ill-conditioned cubics, such as those that arise in cubic equations of state (Patel-Teja). If you use this software, please cite the article above.</p>",
+  "creators": [
+    {
+      "name": "Fernández Molina, Ramón A.",
+      "affiliation": "Universidad Politécnica Territorial de Mérida (UPTM), Venezuela"
+    },
+    {
+      "name": "Sigalotti, Leonardo Di G.",
+      "affiliation": "Universidad Autónoma Metropolitana - Azcapotzalco (UAM-A), Mexico"
+    },
+    {
+      "name": "Rendón, Otto",
+      "affiliation": "Universidad Autónoma Metropolitana - Azcapotzalco (UAM-A), Mexico"
+    },
+    {
+      "name": "Mejias, Antonio J.",
+      "affiliation": "Universidad Politécnica Territorial de Mérida (UPTM), Venezuela"
+    }
+  ],
+  "license": "MIT",
+  "access_right": "open",
+  "keywords": [
+    "cubic equation",
+    "polynomial roots",
+    "power series",
+    "Cardano's formula",
+    "equation of state",
+    "Patel-Teja",
+    "Fernández Molina method",
+    "numerical methods"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.1063/5.0073851",
+      "relation": "isSupplementTo",
+      "resource_type": "publication-article",
+      "scheme": "doi"
+    }
+  ]
+}
