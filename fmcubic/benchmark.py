@@ -5,19 +5,15 @@ fmcubic.benchmark
 Patel-Teja / propylene benchmark from
 Fernández Molina et al. (2022), Tables I-II.
 
-This module is intentionally *honest* about double-precision limitations:
+All three cases have Δ<0 and |4Δ/q²| < 1, so the FM solver uses the
+Eq. (30) series, as the paper does, followed by the deflation of
+Eqs. (48)-(53) with c = -D/x1.
 
-* Case Z and Case V have q²/4 and p³/27 of magnitude ~10⁵¹ that nearly
-  cancel — the resulting Δ retains only ~2 significant digits in IEEE-754
-  double precision. Any solver that needs Δ directly is degraded; the FM
-  series is partially shielded because it consumes the *ratio* 4Δ/q².
-* For these two cases we therefore validate by **internal consensus**
-  between FM and Cardano (trigonometric branch), not by paper fidelity.
-* Case ρ is well conditioned and reproduces the paper to <1e-7 % rel. err.
-
-Newton-Raphson can land on a *spurious* root for case V because f(x)
-evaluates exactly to 0.0 in IEEE-754 around x≈1.0626 even though the
-triplet fails Vieta — see notes in core.py.
+* Cases Z and V: q²/4 and p³/27 nearly cancel, so Δ keeps only ~2
+  significant digits in IEEE-754 double. The series is shielded because
+  4Δ/q² ≈ -5e-15 and only its k = 0, 1 terms matter. FM reproduces the
+  physical root to < 1e-4 % of the experimental value; Cardano does not.
+* Case ρ is well conditioned; FM and Cardano both reproduce the paper.
 """
 
 from __future__ import annotations
@@ -64,7 +60,7 @@ PATEL_TEJA_CASES: List[PatelTejaCase] = [
         D=-2.3813809751410260e-17,
         paper_root=8.765491016939650e-10,   # xl(Exp) from Table I
         cardano_fails_in_paper=True,
-        double_precision_limited=True,
+        double_precision_limited=False,
         notes=(
             "Coefficients differ by 8-9 orders of magnitude. "
             "Cardano gives ~9.477e-8 (wrong by 10^4%). "
@@ -96,15 +92,15 @@ PATEL_TEJA_CASES: List[PatelTejaCase] = [
         D=-4.242705529596227e10,
         paper_root=1.0626272592311,         # xl(Exp) from Table I
         cardano_fails_in_paper=True,
-        double_precision_limited=True,
+        double_precision_limited=False,
         notes=(
             "Coefficients span ~10 orders of magnitude; |Δ| ~ 10^37. "
             "q²/4 ≈ p³/27 ≈ 4.354e51 — subtraction loses ~14 digits (catastrophic "
             "cancellation). FM paper result: 1.062627261021974. "
             "Cardano gives ~115.97 (wrong by 10^4%). "
-            "In double: FM/Cardano return a Vieta-consistent but artifactual triplet; "
-            "Newton finds a spurious zero where f(x)=0.0 exact in IEEE-754. "
-            "Requires ≥128-bit arithmetic for faithful reproduction."
+            "In double, Δ keeps ~2 digits but FM only needs 4Δ/q² ≈ -5e-15, "
+            "so Eq. (30) + deflation with c = -D/x1 recovers the root; "
+            "Cardano in double still fails."
         ),
     ),
 ]
@@ -270,9 +266,9 @@ def run_patel_teja_validation() -> BenchmarkReport:
             ),
         ]
 
-        # Pass criterion:
-        #   - well conditioned cases  → FM must reproduce paper.
-        #   - double-limited cases    → FM must agree with Cardano.
+        # Pass criterion: FM must reproduce the paper's physical root, except
+        # for cases explicitly flagged as limited by double precision, which
+        # fall back to FM↔Cardano agreement.
         if tc.double_precision_limited:
             case_pass = outcomes[0].error_vs_consensus_pct < CONSENSUS_TOLERANCE_PCT
         else:

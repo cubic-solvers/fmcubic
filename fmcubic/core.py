@@ -5,26 +5,23 @@ fmcubic.core
 Fernández Molina cubic equation solver — honest, defensible reference
 implementation in IEEE-754 double precision.
 
-Branch order (mirrors the TypeScript demo):
+Branch order:
 
     B1.  p≈0 ∧ q≈0          → triple root y = 0                   [closed form]
     B2.  p≈0 ∧ q≠0           → Eq. (57): y³ + q = 0                [closed form]
-    B3.  Δ≈0  (p,q ≠ 0)      → y₁ = -(4q)^{1/3},  y₂=y₃=(q/2)^{1/3}[closed form]
+    B3.  Δ≈0  (p,q ≠ 0)      → y₁ = -(4q)^{1/3}, then deflation    [closed form]
     B4.  p³ + 27q²/2 ≈ 0     → Eq. (37) + (58) special curve       [closed form]
-    B5.  Δ < 0               → trigonometric (Viète) fallback
-                                — paper notes M is imaginary; the
-                                  complex-branch series is *not*
-                                  implemented faithfully here.
-    B6.  ||ratio|−1| < δ      → BUFFER ZONE: refined Newton-Raphson
-    B7.  otherwise           → Series A (Eq. 17) or Series B (Eq. 30)
-                                via incremental binomial recurrence
+    B6.  ||ratio|−1| < δ      → BUFFER ZONE: series-seeded Newton-Raphson
+    B7.  otherwise           → Series A (Eq. 17) or Series B (Eq. 30), for
+                                either sign of Δ, via incremental binomial
+                                recurrence
 
-Faithful to paper:  B1, B2, B3, B4, B7 (series + Eq. 51-53 deflation).
-Practical fallback: B5 (Viète) and B6 (Newton).
+After x₁ is known, the other two roots come from Eqs. (48)-(53) with
+c = -D/x₁. (B5, a Viète fallback for Δ<0, was removed in 0.1.1: the paper
+solves Δ<0 with the same real series.)
 
-This file does NOT pretend to reproduce extended-precision results.
-Where double is insufficient (e.g. Patel-Teja case V) the diagnostics
-flag it explicitly via `notes` and `vieta_residuals`.
+Faithful to paper:  B1, B2, B3, B4, B7.
+Practical addition: B6 and a Newton polish when a series hits max_terms.
 """
 
 from __future__ import annotations
@@ -38,7 +35,8 @@ from typing import List, Literal, Optional, Tuple
 # ---------------------------------------------------------------------------
 FM_TOL_P      = 1e-12
 FM_TOL_Q      = 1e-15
-FM_TOL_DELTA  = 1e-14
+FM_TOL_DELTA  = 1e-14   # kept for backwards compatibility (no longer used)
+FM_DELTA_REL_EPS = 8 * 2.220446049250313e-16  # |Δ| ≤ this · max(q²/4, |p|³/27) ⇒ Δ≈0
 FM_TOL_CURVE  = 1e-12
 FM_BUFFER_DELTA = 0.05   # half-width of buffer around |ratio|=1
 
@@ -68,7 +66,7 @@ BranchTag = Literal[
     "p-axis-Eq57",         # B2
     "delta-zero",          # B3
     "curve-Eq37-58",       # B4
-    "trig-viete",          # B5
+    "trig-viete",          # B5 (unused since 0.1.1; kept for compatibility)
     "buffer-newton",       # B6
     "series-A-Eq17",       # B7-A
     "series-B-Eq30",       # B7-B
@@ -152,7 +150,7 @@ def depress(A: float, B: float, C: float, D: float) -> Tuple[float, float, float
 
 
 # ---------------------------------------------------------------------------
-# Trigonometric (Viète) — exact for Δ<0, used by B5
+# Trigonometric (Viète) — exact for Δ<0. Not used by solve_cubic since 0.1.1.
 # ---------------------------------------------------------------------------
 def _solve_trig(A: float, B: float, C: float, D: float) -> List[Complex]:
     p, q, _delta, shift = depress(A, B, C, D)
@@ -174,11 +172,13 @@ def _solve_trig(A: float, B: float, C: float, D: float) -> List[Complex]:
 def _solve_newton(
     A: float, B: float, C: float, D: float,
     tol: float = 1e-12, max_iter: int = 200,
+    x0: Optional[float] = None,
 ) -> Tuple[List[Complex], int, List[float]]:
     f  = lambda x: ((A * x + B) * x + C) * x + D
     fp = lambda x: (3 * A * x + 2 * B) * x + C
 
-    x = -B / (3.0 * A)  # inflection point — robust seed
+    # Seed: caller's estimate (truncated series) or the inflection point.
+    x = -B / (3.0 * A) if x0 is None else x0
     trace: List[float] = []
     iterations = 0
     for iterations in range(max_iter):
@@ -216,30 +216,76 @@ def _solve_newton(
 # Stabilized deflation — paper Eq. (51)-(53), used after the series finds x₁.
 # ---------------------------------------------------------------------------
 def _deflate_stable(
-    A: float, B: float, C: float, root1: float,
+    A: float, B: float, C: float, root1: float, D: Optional[float] = None,
 ) -> List[Complex]:
-    R = B * B - 4 * A * C - 2 * A * B * root1 - 3 * A * A * root1 * root1
+    """Remaining two roots after x1, via paper Eqs. (48)-(53).
+
+    The quadratic is A x² + b x + c with b = B + A x1 and, as noted below
+    Eq. (48), c = A x1² + B x1 + C = -D/x1. The -D/x1 form is used whenever
+    D is given and x1 ≠ 0: it avoids the cancellation in A x1² + B x1 + C
+    that destroys the small physical roots of the Patel-Teja Z and V cases.
+    """
+    b = B + A * root1
+    if D is not None and root1 != 0.0:
+        c = -D / root1
+    else:
+        c = C + B * root1 + A * root1 * root1
+    R = b * b - 4 * A * c
     out: List[Complex] = [Complex(root1, 0.0)]
     if R >= 0:
-        sgn = 1.0 if (B + A * root1) >= 0 else -1.0
-        Gamma = -0.5 * (B + A * root1 + sgn * sqrt(R))
-        if abs(Gamma) > 1e-18:
+        sgn = 1.0 if b >= 0 else -1.0
+        Gamma = -0.5 * (b + sgn * sqrt(R))
+        if Gamma != 0.0:
             x2 = Gamma / A
-            x3 = (C + B * root1 + A * root1 * root1) / Gamma
+            x3 = c / Gamma
             out.append(Complex(x2, 0.0))
             out.append(Complex(x3, 0.0))
         else:
-            x23 = -(B + A * root1) / (2 * A)
+            x23 = -b / (2 * A)
             out.append(Complex(x23, 0.0))
             out.append(Complex(x23, 0.0))
     else:
-        b1 = B + A * root1
-        c1 = C + b1 * root1
-        disc = b1 * b1 - 4 * A * c1
-        s = sqrt(abs(disc))
-        out.append(Complex(-b1 / (2 * A),  s / (2 * A)))
-        out.append(Complex(-b1 / (2 * A), -s / (2 * A)))
+        s = sqrt(-R)
+        out.append(Complex(-b / (2 * A),  s / (2 * A)))
+        out.append(Complex(-b / (2 * A), -s / (2 * A)))
     return out
+
+
+def _series_root(
+    q: float, delta: float, shift: float, ratio: float,
+    tol: float, max_terms: int,
+) -> Tuple[float, List[float], int, bool]:
+    """Real root y1 of y³ + py + q = 0 from the paper's series.
+
+    Series A (Eq. 17) when |q²/(4Δ)| < 1, Series B (Eq. 30) otherwise.
+    Both are real for either sign of Δ. Returns (y1, trace of x1, terms,
+    use_A).
+    """
+    use_A = abs(ratio) < 1.0
+    z = (q * q) / (4.0 * delta) if use_A else (4.0 * delta) / (q * q)
+
+    # Sign-stable prefactor: prefactor = -sign(4q) * |4q|^{1/3}
+    prefactor = -_signed_cbrt(4.0 * q)
+
+    S = 0.0
+    partials: List[float] = []
+    terms = 0
+    cc = 1.0   # incremental binomial coefficient C(1/3, idx)
+    k_idx = 0
+    factor = _signed_cbrt(z) if use_A else 1.0
+    offset = 1 if use_A else 0   # Eq. 17 sums odd indices, Eq. 30 even
+    for kAcc in range(max_terms):
+        target = 2 * kAcc + offset
+        while k_idx < target:
+            cc *= (1.0 / 3.0 - k_idx) / (k_idx + 1)
+            k_idx += 1
+        term = cc * (z ** kAcc)
+        S += term
+        partials.append(prefactor * factor * S - shift)
+        terms = kAcc + 1
+        if abs(term) < tol and kAcc > 2:
+            break
+    return prefactor * factor * S, partials, terms, use_A
 
 
 # ---------------------------------------------------------------------------
@@ -312,21 +358,18 @@ def solve_cubic(
         )
 
     # ------------------------------------------------------------------ B3
-    if dAbs < FM_TOL_DELTA:
-        fourq = 4.0 * q
-        y1  = -_signed_cbrt(fourq)
-        y23 =  _signed_cbrt(q / 2.0)
+    # Δ is "zero" when it is below the rounding noise of q²/4 + p³/27.
+    delta_scale = max(q * q / 4.0, pAbs ** 3 / 27.0)
+    if dAbs <= FM_DELTA_REL_EPS * delta_scale:
+        y1 = -_signed_cbrt(4.0 * q)
+        roots = _deflate_stable(A, B, C, y1 - shift, D)
         return SolveResult(
-            roots=[
-                Complex(y1  - shift, 0.0),
-                Complex(y23 - shift, 0.0),
-                Complex(y23 - shift, 0.0),
-            ],
+            roots=roots,
             method="Fernández Molina (closed form: Δ≈0)",
             branch="delta-zero",
             p=p, q=q, delta=delta, ratio=ratio,
             convergence_trace=[y1 - shift],
-            notes="Δ≈0 ⇒ double root (faithful to paper).",
+            notes="Δ≈0 ⇒ y1 = -(4q)^(1/3), then Eqs. (48)-(53) (faithful to paper).",
         )
 
     # ------------------------------------------------------------------ B4
@@ -336,7 +379,7 @@ def solve_cubic(
         c = _signed_cbrt(qOver4)
         y1 = -c * (1.0 + sqrt(3.0))
         root1 = y1 - shift
-        roots = _deflate_stable(A, B, C, root1)
+        roots = _deflate_stable(A, B, C, root1, D)
         return SolveResult(
             roots=roots,
             method="Fernández Molina (closed form: curve Eq. 37/58)",
@@ -346,27 +389,11 @@ def solve_cubic(
             notes="p³ + 27q²/2 ≈ 0 (faithful to paper Eq. 37 + 58).",
         )
 
-    # ------------------------------------------------------------------ B5
-    if delta < 0:
-        roots = _solve_trig(A, B, C, D)
-        return SolveResult(
-            roots=roots,
-            method="Fernández Molina (trigonometric fallback, Δ<0)",
-            branch="trig-viete",
-            p=p, q=q, delta=delta, ratio=ratio,
-            iterations=1,
-            convergence_trace=[roots[0].re],
-            notes=(
-                "Δ<0 ⇒ M is imaginary. Paper proposes a complex-branch series; "
-                "this implementation falls back to Viète's trigonometric form. "
-                "Mathematically exact but NOT a faithful execution of the "
-                "paper's complex series."
-            ),
-        )
-
     # ------------------------------------------------------------------ B6
     if isfinite(ratio) and abs(abs(ratio) - 1.0) < FM_BUFFER_DELTA:
-        roots, iters, trace = _solve_newton(A, B, C, D, tol, max_terms)
+        y_seed, _tr, _n, _ = _series_root(q, delta, shift, ratio, tol, 60)
+        roots, iters, trace = _solve_newton(
+            A, B, C, D, tol, max_terms, x0=y_seed - shift)
         return SolveResult(
             roots=roots,
             method="Fernández Molina (BUFFER fallback: Newton, |ratio|≈1)",
@@ -376,60 +403,30 @@ def solve_cubic(
             convergence_trace=trace,
             notes=(
                 f"Buffer zone |ratio−1|<{FM_BUFFER_DELTA}: series convergence "
-                "is too slow; switched to Newton-Raphson with stabilized "
-                "deflation."
+                "is too slow; 60-term series used as seed for Newton-Raphson."
             ),
         )
 
     # ------------------------------------------------------------------ B7
-    use_A = abs(ratio) < 1.0
-    z = (q * q) / (4.0 * delta) if use_A else (4.0 * delta) / (q * q)
-
-    # Sign-stable prefactor: prefactor = -sign(4q) * |4q|^{1/3}
-    prefactor = -_signed_cbrt(4.0 * q)
-
-    S = 0.0
-    partials: List[float] = []
-    terms = 0
-    cc = 1.0   # incremental binomial coefficient C(1/3, idx)
-    k_idx = 0
-
+    x1, partials, terms, use_A = _series_root(q, delta, shift, ratio, tol, max_terms)
+    polish_note = ""
+    if terms >= max_terms:
+        # Series did not reach `tol` within max_terms (slow zone near
+        # |ratio| = 1): polish the truncated sum with Newton-Raphson.
+        nroots, nit, ntrace = _solve_newton(
+            A, B, C, D, tol, max_terms, x0=x1 - shift)
+        x1 = nroots[0].re + shift
+        partials += ntrace
+        polish_note = f" Series truncated at {max_terms} terms; polished with {nit} Newton step(s)."
     if use_A:
-        # Series A (paper Eq. 17): sum over odd indices 2k+1
-        factor = _signed_cbrt(z)  # real cube root of z (z may be tiny but real)
-        for kAcc in range(max_terms):
-            target = 2 * kAcc + 1
-            while k_idx < target:
-                cc *= (1.0 / 3.0 - k_idx) / (k_idx + 1)
-                k_idx += 1
-            term = cc * (z ** kAcc)
-            S += term
-            partials.append(prefactor * factor * S - shift)
-            terms = kAcc + 1
-            if abs(term) < tol and kAcc > 2:
-                break
-        x1 = prefactor * factor * S
         method_label = "Fernández Molina (Series A, Eq. 17)"
         branch: BranchTag = "series-A-Eq17"
     else:
-        # Series B (paper Eq. 30): sum over even indices 2k
-        for kAcc in range(max_terms):
-            target = 2 * kAcc
-            while k_idx < target:
-                cc *= (1.0 / 3.0 - k_idx) / (k_idx + 1)
-                k_idx += 1
-            term = cc * (z ** kAcc)
-            S += term
-            partials.append(prefactor * S - shift)
-            terms = kAcc + 1
-            if abs(term) < tol and kAcc > 2:
-                break
-        x1 = prefactor * S
         method_label = "Fernández Molina (Series B, Eq. 30)"
         branch = "series-B-Eq30"
 
     root1 = x1 - shift
-    roots = _deflate_stable(A, B, C, root1)
+    roots = _deflate_stable(A, B, C, root1, D)
 
     return SolveResult(
         roots=roots,
@@ -438,7 +435,11 @@ def solve_cubic(
         iterations=terms,
         convergence_trace=partials,
         p=p, q=q, delta=delta, ratio=ratio,
-        notes=f"|q²/(4Δ)| = {abs(ratio):.3e}; converged in {terms} term(s).",
+        notes=(
+            f"|q²/(4Δ)| = {abs(ratio):.3e}; Δ {'<' if delta < 0 else '>'} 0; "
+            f"{terms} series term(s); other roots from Eqs. (48)-(53)."
+            + polish_note
+        ),
     )
 
 

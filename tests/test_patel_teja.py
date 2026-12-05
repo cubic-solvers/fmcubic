@@ -2,7 +2,7 @@
 import pytest
 
 from fmcubic import run_patel_teja_validation, PATEL_TEJA_CASES
-from fmcubic.benchmark import FM_TOLERANCE_PCT, CONSENSUS_TOLERANCE_PCT
+from fmcubic.benchmark import FM_TOLERANCE_PCT
 
 
 report = run_patel_teja_validation()
@@ -21,12 +21,23 @@ def test_fm_returns_real_finite_root(tc):
 
 
 @pytest.mark.parametrize("tc", PATEL_TEJA_CASES, ids=lambda c: c.id)
-def test_fm_cardano_consensus(tc):
+def test_fm_uses_eq30_series(tc):
+    """Paper Sec. VI: all three cases have Δ<0 and are solved with Eq. (30)."""
     cr = next(c for c in report.cases if c.case.id == tc.id)
     fm = next(m for m in cr.methods if m.method == "Fernández Molina")
+    assert cr.delta < 0
+    assert fm.branch == "series-B-Eq30"
+
+
+@pytest.mark.parametrize("tc", PATEL_TEJA_CASES, ids=lambda c: c.id)
+def test_cardano_matches_paper_only_where_paper_says(tc):
+    """Paper Table II: Cardano is ~10^4 % off for Z and V, fine for ρ."""
+    cr = next(c for c in report.cases if c.case.id == tc.id)
     cd = next(m for m in cr.methods if m.method == "Cardano")
-    assert fm.error_vs_consensus_pct < CONSENSUS_TOLERANCE_PCT
-    assert cd.error_vs_consensus_pct < CONSENSUS_TOLERANCE_PCT
+    if tc.cardano_fails_in_paper:
+        assert cd.error_vs_paper_pct > 1.0
+    else:
+        assert cd.error_vs_paper_pct < FM_TOLERANCE_PCT
 
 
 @pytest.mark.parametrize("tc", PATEL_TEJA_CASES, ids=lambda c: c.id)
